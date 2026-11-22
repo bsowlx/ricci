@@ -18,7 +18,21 @@ from ricci.runtime.cuda import CudaError, Driver, DriverNotFound, PtxError
 
 # PTX ISA versions to probe, oldest first. 7.8 is the first with sm_89 (RTX 40);
 # 8.7 is the first with sm_120 (RTX 50).
-PTX_VERSIONS = ["7.8", "8.0", "8.1", "8.2", "8.3", "8.4", "8.5", "8.6", "8.7", "8.8", "9.0", "9.1", "9.2"]
+PTX_VERSIONS = [
+    "7.8",
+    "8.0",
+    "8.1",
+    "8.2",
+    "8.3",
+    "8.4",
+    "8.5",
+    "8.6",
+    "8.7",
+    "8.8",
+    "9.0",
+    "9.1",
+    "9.2",
+]
 
 # c[i] = a[i] + b[i] for i < n. Written by hand; Ricci's code generator will emit
 # kernels of exactly this shape.
@@ -82,12 +96,16 @@ def run() -> int:
         _say("fail", "the driver reports no GPUs")
         return 1
     for d in devices:
-        _say("ok", f"GPU {d.index}: {d.name}, {d.target}, {d.sm_count} SMs, {d.total_memory / 2**30:.1f} GiB")
+        _say(
+            "ok",
+            f"GPU {d.index}: {d.name}, {d.target}, {d.sm_count} SMs, "
+            f"{d.total_memory / 2**30:.1f} GiB",
+        )
 
     gpu = devices[0]
     ctx = driver.context(gpu.index)
 
-    accepted = []
+    accepted: list[str] = []
     for version in PTX_VERSIONS:
         try:
             ctx.load_ptx(VADD_PTX.format(version=version, target=gpu.target)).unload()
@@ -95,7 +113,11 @@ def run() -> int:
         except PtxError:
             pass
     if not accepted:
-        _say("fail", f"the driver accepted none of PTX ISA {PTX_VERSIONS[0]}..{PTX_VERSIONS[-1]} for {gpu.target}")
+        _say(
+            "fail",
+            f"the driver accepted none of PTX ISA {PTX_VERSIONS[0]}..{PTX_VERSIONS[-1]} "
+            f"for {gpu.target}",
+        )
         return 1
     _say("ok", f"driver JIT accepts PTX ISA {accepted[0]} to {accepted[-1]} for {gpu.target}")
 
@@ -112,7 +134,9 @@ def run() -> int:
         ctx.to_device(db, b.buffer_info()[0], nbytes)
         block = 256
         args = [da, db, dc, ctypes.c_uint32(n)]
-        ms = ctx.time_ms(lambda: ctx.launch(kernel, ((n + block - 1) // block, 1, 1), (block, 1, 1), args))
+        ms = ctx.time_ms(
+            lambda: ctx.launch(kernel, ((n + block - 1) // block, 1, 1), (block, 1, 1), args)
+        )
         ctx.to_host(c.buffer_info()[0], dc, nbytes)
     finally:
         for ptr in (da, db, dc):

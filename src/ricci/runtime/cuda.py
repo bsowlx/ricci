@@ -51,7 +51,7 @@ class PtxError(CudaError):
 
 def _load_library() -> Any:
     if sys.platform == "win32":
-        candidates, loader = ["nvcuda.dll"], getattr(ctypes, "WinDLL")
+        candidates, loader = ["nvcuda.dll"], ctypes.WinDLL
     elif sys.platform.startswith("linux"):
         candidates, loader = ["libcuda.so.1", "libcuda.so"], ctypes.CDLL
     else:
@@ -112,7 +112,9 @@ class Driver:
 
         def attr(code: int) -> int:
             out = ctypes.c_int()
-            self.check(self.lib.cuDeviceGetAttribute(ctypes.byref(out), code, dev), "cuDeviceGetAttribute")
+            self.check(
+                self.lib.cuDeviceGetAttribute(ctypes.byref(out), code, dev), "cuDeviceGetAttribute"
+            )
             return out.value
 
         mem = ctypes.c_size_t()
@@ -120,7 +122,10 @@ class Driver:
         return Device(
             index=index,
             name=name.value.decode(errors="replace"),
-            compute_capability=(attr(_ATTR_COMPUTE_CAPABILITY_MAJOR), attr(_ATTR_COMPUTE_CAPABILITY_MINOR)),
+            compute_capability=(
+                attr(_ATTR_COMPUTE_CAPABILITY_MAJOR),
+                attr(_ATTR_COMPUTE_CAPABILITY_MINOR),
+            ),
             sm_count=attr(_ATTR_MULTIPROCESSOR_COUNT),
             total_memory=mem.value,
         )
@@ -157,7 +162,10 @@ class Context:
         dev = ctypes.c_int()
         driver.check(self.lib.cuDeviceGet(ctypes.byref(dev), device_index), "cuDeviceGet")
         self.handle = ctypes.c_void_p()
-        driver.check(self.lib.cuDevicePrimaryCtxRetain(ctypes.byref(self.handle), dev), "cuDevicePrimaryCtxRetain")
+        driver.check(
+            self.lib.cuDevicePrimaryCtxRetain(ctypes.byref(self.handle), dev),
+            "cuDevicePrimaryCtxRetain",
+        )
         driver.check(self.lib.cuCtxSetCurrent(self.handle), "cuCtxSetCurrent")
 
     # -- modules -----------------------------------------------------------------
@@ -167,25 +175,35 @@ class Context:
         error_log = ctypes.create_string_buffer(_LOG_SIZE)
         info_log = ctypes.create_string_buffer(_LOG_SIZE)
         options = (ctypes.c_int * 4)(
-            _JIT_ERROR_LOG_BUFFER, _JIT_ERROR_LOG_BUFFER_SIZE_BYTES,
-            _JIT_INFO_LOG_BUFFER, _JIT_INFO_LOG_BUFFER_SIZE_BYTES,
+            _JIT_ERROR_LOG_BUFFER,
+            _JIT_ERROR_LOG_BUFFER_SIZE_BYTES,
+            _JIT_INFO_LOG_BUFFER,
+            _JIT_INFO_LOG_BUFFER_SIZE_BYTES,
         )
         values = (ctypes.c_void_p * 4)(
-            ctypes.cast(error_log, ctypes.c_void_p), ctypes.c_void_p(_LOG_SIZE),
-            ctypes.cast(info_log, ctypes.c_void_p), ctypes.c_void_p(_LOG_SIZE),
+            ctypes.cast(error_log, ctypes.c_void_p),
+            ctypes.c_void_p(_LOG_SIZE),
+            ctypes.cast(info_log, ctypes.c_void_p),
+            ctypes.c_void_p(_LOG_SIZE),
         )
         handle = ctypes.c_void_p()
-        result = self.lib.cuModuleLoadDataEx(ctypes.byref(handle), ptx.encode() + b"\0", 4, options, values)
+        result = self.lib.cuModuleLoadDataEx(
+            ctypes.byref(handle), ptx.encode() + b"\0", 4, options, values
+        )
         if result != 0:
-            raise PtxError(f"the driver rejected the PTX module (error {result})",
-                           error_log.value.decode(errors="replace").strip())
+            raise PtxError(
+                f"the driver rejected the PTX module (error {result})",
+                error_log.value.decode(errors="replace").strip(),
+            )
         return Module(self, handle)
 
     # -- memory --------------------------------------------------------------------
 
     def alloc(self, nbytes: int) -> ctypes.c_uint64:
         ptr = ctypes.c_uint64()
-        self.driver.check(self.lib.cuMemAlloc_v2(ctypes.byref(ptr), ctypes.c_size_t(nbytes)), "cuMemAlloc")
+        self.driver.check(
+            self.lib.cuMemAlloc_v2(ctypes.byref(ptr), ctypes.c_size_t(nbytes)), "cuMemAlloc"
+        )
         return ptr
 
     def free(self, ptr: ctypes.c_uint64) -> None:
@@ -193,29 +211,43 @@ class Context:
 
     def to_device(self, dst: ctypes.c_uint64, host_address: int, nbytes: int) -> None:
         self.driver.check(
-            self.lib.cuMemcpyHtoD_v2(dst, ctypes.c_void_p(host_address), ctypes.c_size_t(nbytes)), "cuMemcpyHtoD")
+            self.lib.cuMemcpyHtoD_v2(dst, ctypes.c_void_p(host_address), ctypes.c_size_t(nbytes)),
+            "cuMemcpyHtoD",
+        )
 
     def to_host(self, host_address: int, src: ctypes.c_uint64, nbytes: int) -> None:
         self.driver.check(
-            self.lib.cuMemcpyDtoH_v2(ctypes.c_void_p(host_address), src, ctypes.c_size_t(nbytes)), "cuMemcpyDtoH")
+            self.lib.cuMemcpyDtoH_v2(ctypes.c_void_p(host_address), src, ctypes.c_size_t(nbytes)),
+            "cuMemcpyDtoH",
+        )
 
     # -- launch and timing -------------------------------------------------------------
 
-    def launch(self, fn: ctypes.c_void_p, grid: tuple[int, int, int], block: tuple[int, int, int],
-               args: list[Any], shared_bytes: int = 0) -> None:
+    def launch(
+        self,
+        fn: ctypes.c_void_p,
+        grid: tuple[int, int, int],
+        block: tuple[int, int, int],
+        args: list[Any],
+        shared_bytes: int = 0,
+    ) -> None:
         """Launch a kernel. `args` are ctypes values (c_uint64 pointers, c_uint32, c_float...).
 
         The driver wants an array of *pointers to* each argument, hence the byref casts.
         """
-        params = (ctypes.c_void_p * len(args))(*(ctypes.cast(ctypes.byref(a), ctypes.c_void_p) for a in args))
+        params = (ctypes.c_void_p * len(args))(
+            *(ctypes.cast(ctypes.byref(a), ctypes.c_void_p) for a in args)
+        )
         self.driver.check(
-            self.lib.cuLaunchKernel(fn, *grid, *block, shared_bytes, None, params, None), "cuLaunchKernel")
+            self.lib.cuLaunchKernel(fn, *grid, *block, shared_bytes, None, params, None),
+            "cuLaunchKernel",
+        )
 
     def synchronize(self) -> None:
         self.driver.check(self.lib.cuCtxSynchronize(), "cuCtxSynchronize")
 
     def time_ms(self, body: Any, repeat: int = 20, warmup: int = 3) -> float:
-        """Median-free quick timing: average milliseconds per call of `body()` over `repeat` calls."""
+        """Average milliseconds per call of `body()` over `repeat` calls, after `warmup`."""
         for _ in range(warmup):
             body()
         self.synchronize()
@@ -229,7 +261,10 @@ class Context:
             self.driver.check(self.lib.cuEventRecord(stop, None), "cuEventRecord")
             self.driver.check(self.lib.cuEventSynchronize(stop), "cuEventSynchronize")
             elapsed = ctypes.c_float()
-            self.driver.check(self.lib.cuEventElapsedTime(ctypes.byref(elapsed), start, stop), "cuEventElapsedTime")
+            self.driver.check(
+                self.lib.cuEventElapsedTime(ctypes.byref(elapsed), start, stop),
+                "cuEventElapsedTime",
+            )
             return elapsed.value / repeat
         finally:
             self.lib.cuEventDestroy_v2(start)
