@@ -1,0 +1,12 @@
+// softmax.ri: numerically stable softmax over the rows of a matrix.
+
+fn softmax_rows<N, D>(x: f32[N, D]) -> f32[N, D] {
+    let m = max(x, axis: 1, keep: true);    // f32[N, 1]
+    let e = exp(x - m);                     // f32[N, D]: the 1 broadcasts over D
+    e / sum(e, axis: 1, keep: true)
+}
+
+fn main() {
+    let x = randn(4, 10);
+    print(softmax_rows(x));
+}

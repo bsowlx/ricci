@@ -1,0 +1,48 @@
+// mlp.ri: train a two-layer MLP on MNIST.
+// Every shape below is checked at compile time.
+
+const H = 128;
+const BATCH = 64;
+const N_TRAIN = 60000;
+
+struct Params {
+    w1: f32[784, H], b1: f32[H],
+    w2: f32[H, 10],  b2: f32[10],
+}
+
+fn forward<B>(p: Params, x: f32[B, 784]) -> f32[B, 10] {
+    let h = relu(x @ p.w1 + p.b1);          // f32[B, H]; b1 broadcasts over the rows
+    h @ p.w2 + p.b2
+}
+
+fn loss<B>(p: Params, x: f32[B, 784], y: i32[B]) -> f32 {
+    let lp = log_softmax(forward(p, x), axis: 1);
+    -mean(sum(lp * one_hot(y, 10), axis: 1))
+}
+
+fn main() {
+    let xs = load_mnist_images("data/train", N_TRAIN);   // f32[60000, 784]
+    let ys = load_mnist_labels("data/train", N_TRAIN);   // i32[60000]
+
+    let mut p = Params {
+        w1: randn(784, H) * 0.05, b1: zeros(H),
+        w2: randn(H, 10) * 0.05,  b2: zeros(10),
+    };
+    let lr = 0.1;
+
+    for step in 0 .. 5000 {
+        let i = (step * BATCH) % (N_TRAIN - BATCH);
+        let x = xs[i .. i + BATCH];             // length (i + BATCH) - i = BATCH
+        let y = ys[i .. i + BATCH];
+
+        let g = grad loss(p, x, y) wrt p;       // g: Params, built by the compiler
+        p.w1 = p.w1 - lr * g.w1;
+        p.b1 = p.b1 - lr * g.b1;
+        p.w2 = p.w2 - lr * g.w2;
+        p.b2 = p.b2 - lr * g.b2;
+
+        if step % 500 == 0 {
+            print(step, loss(p, x, y));
+        }
+    }
+}
