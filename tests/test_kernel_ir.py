@@ -34,8 +34,32 @@ kernel k(out: f32*, %n: i32) {
 }"""
 
 
+COL_ROW = """\
+  for %i = %4 to %n step %6 {
+    %7 = div %i, %d
+    %8 = load x[%7]
+    %9 = rem %i, %d
+    %10 = load y[%9]
+    %11 = sub %8, %10
+    store out[%i], %11
+  }"""
+
+
 def test_print() -> None:
     assert str(binary("add")) == ADD
+
+
+def test_print_broadcast() -> None:
+    assert COL_ROW in str(binary("sub", "col", "row"))
+
+
+def test_rem_needs_ints() -> None:
+    b = Builder("k")
+    out = b.buffer("out")
+    x = b.const(1.0)
+    b.store(out, b.const(0, "i32"), b.binary("rem", x, x))
+    with pytest.raises(KernelError, match="`rem` does not take f32"):
+        b.build()
 
 
 def test_builder_nests() -> None:

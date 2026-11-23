@@ -49,6 +49,7 @@ _INT_BINARY = {
     "div": "div.s32",
     "max": "max.s32",
     "min": "min.s32",
+    "rem": "rem.s32",
 }
 # `ne` is unordered so that NaN != NaN holds, as in IEEE 754 and NumPy.
 _COMPARE = {"lt": "lt", "le": "le", "gt": "gt", "ge": "ge", "eq": "eq", "ne": "neu"}

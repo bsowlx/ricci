@@ -16,11 +16,13 @@ Scalar = Literal["f32", "i32", "bool"]
 Special = Literal["tid.x", "ntid.x", "ctaid.x", "nctaid.x"]
 UnaryOp = Literal["neg", "abs", "exp", "log", "sqrt", "tanh"]
 ArithOp = Literal["add", "sub", "mul", "div", "max", "min"]
+IntOp = Literal["rem"]
 CompareOp = Literal["lt", "le", "gt", "ge", "eq", "ne"]
-BinaryOp = ArithOp | CompareOp
+BinaryOp = ArithOp | IntOp | CompareOp
 
 COMPARE: frozenset[str] = frozenset({"lt", "le", "gt", "ge", "eq", "ne"})
 FLOAT_ONLY: frozenset[str] = frozenset({"exp", "log", "sqrt", "tanh"})
+INT_ONLY: frozenset[str] = frozenset({"rem"})
 
 
 class KernelError(Exception):
@@ -307,8 +309,8 @@ def _verify_body(
                 use(a, b)
                 if a.type != b.type:
                     raise fail(f"`{name}` operands differ: {a.type} vs {b.type}")
-                if a.type == "bool":
-                    raise fail(f"`{name}` does not take bool")
+                if a.type == "bool" or (name in INT_ONLY and a.type != "i32"):
+                    raise fail(f"`{name}` does not take {a.type}")
                 expect(out, "bool" if name in COMPARE else a.type, f"result of `{name}`")
                 define(out)
             case Load(out, buf, index):
