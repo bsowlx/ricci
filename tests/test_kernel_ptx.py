@@ -6,6 +6,7 @@ import pytest
 from ricci.kernel.elementwise import binary, unary
 from ricci.kernel.ir import ArithOp, Builder, UnaryOp
 from ricci.kernel.ptx import emit
+from ricci.kernel.reduction import reduction
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 
@@ -28,6 +29,18 @@ def test_exp_snapshot() -> None:
 
 def test_broadcast_snapshot() -> None:
     check_snapshot("sub_f32_col_row.ptx", emit([binary("sub", "col", "row")]))
+
+
+def test_reduction_snapshot() -> None:
+    check_snapshot("sum_f32_row.ptx", emit([reduction("sum", "row")]))
+
+
+def test_shuffle() -> None:
+    assert "    shfl.sync.bfly.b32 %f4, %f1, 16, 31, -1;" in emit([reduction("sum", "row")])
+
+
+def test_max_starts_at_negative_infinity() -> None:
+    assert "mov.f32 %f0, 0fFF800000;" in emit([reduction("max", "row")])
 
 
 def test_scalar_parameter() -> None:

@@ -26,12 +26,17 @@ Dims = tuple[int, int, int]
 Pattern = Literal["full", "row", "col", "scalar"]
 
 
-def grid_stride(b: Builder, n: Value) -> AbstractContextManager[Value]:
-    """`for i = global thread index to n step total threads`."""
+def thread_index(b: Builder) -> tuple[Value, Value]:
+    """This thread's index in the whole grid, and the number of threads in the grid."""
     block, size, thread = b.special("ctaid.x"), b.special("ntid.x"), b.special("tid.x")
-    start = b.binary("add", b.binary("mul", block, size), thread)
-    stride = b.binary("mul", b.special("nctaid.x"), size)
-    return b.loop(start, n, stride, name="i")
+    index = b.binary("add", b.binary("mul", block, size), thread)
+    return index, b.binary("mul", b.special("nctaid.x"), size)
+
+
+def grid_stride(b: Builder, n: Value, name: str = "i") -> AbstractContextManager[Value]:
+    """`for i = global thread index to n step total threads`."""
+    start, stride = thread_index(b)
+    return b.loop(start, n, stride, name=name)
 
 
 def unary(op: UnaryOp) -> Kernel:
