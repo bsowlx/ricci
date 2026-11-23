@@ -2,18 +2,28 @@
 
 Every thread starts at its global index and jumps by the total number of threads, so a
 fixed grid covers a tensor of any size.
+
+Broadcasting is settled at compile time. The shape checker knows how each input lines
+up with the output, so each kernel carries exactly the index math its inputs need:
+
+    full     x[i]          same shape as the output
+    row      x[i % d]      one row, repeated down the rows      f32[D]    into f32[N, D]
+    col      x[i / d]      one column, repeated across          f32[N, 1] into f32[N, D]
+    scalar   x             a host value passed as a parameter   f32
 """
 
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
+from typing import Literal
 
-from ricci.kernel.ir import ArithOp, Builder, Kernel, UnaryOp, Value
+from ricci.kernel.ir import ArithOp, Buffer, Builder, IntOp, Kernel, UnaryOp, Value
 
 THREADS = 256
 BLOCKS_PER_SM = 8
 
 Dims = tuple[int, int, int]
+Pattern = Literal["full", "row", "col", "scalar"]
 
 
 def grid_stride(b: Builder, n: Value) -> AbstractContextManager[Value]:
@@ -34,14 +44,49 @@ def unary(op: UnaryOp) -> Kernel:
     return b.build()
 
 
-def binary(op: ArithOp) -> Kernel:
-    """`out[i] = x[i] op y[i]` over f32."""
-    b = Builder(f"{op}_f32")
-    x, y, out = b.buffer("x"), b.buffer("y"), b.buffer("out")
+def binary(op: ArithOp, x: Pattern = "full", y: Pattern = "full") -> Kernel:
+    """`out = x op y` over f32, each input broadcast to `out` by its pattern.
+
+    `out` is `n` elements, row-major with `d` columns; `d` is a parameter only when a
+    pattern needs it.
+    """
+    if x == y == "scalar":
+        raise ValueError("a kernel needs at least one tensor input")
+    suffix = "" if x == y == "full" else f"_{x}_{y}"
+    b = Builder(f"{op}_f32{suffix}")
+    sources = {"x": _source(b, "x", x), "y": _source(b, "y", y)}
+    out = b.buffer("out")
     n = b.scalar("n")
+    d = b.scalar("d") if {x, y} & {"row", "col"} else None
     with grid_stride(b, n) as i:
-        b.store(out, i, b.binary(op, b.load(x, i), b.load(y, i)))
+        read = _Reader(b, i, d)
+        lhs, rhs = read(sources["x"], x), read(sources["y"], y)
+        b.store(out, i, b.binary(op, lhs, rhs))
     return b.build()
+
+
+def _source(b: Builder, name: str, pattern: Pattern) -> Buffer | Value:
+    return b.scalar(name, "f32") if pattern == "scalar" else b.buffer(name)
+
+
+class _Reader:
+    """Loads element `i` of the output's view of an input; row and column indices are shared."""
+
+    def __init__(self, b: Builder, i: Value, d: Value | None) -> None:
+        self.b, self.i, self.d = b, i, d
+        self.index: dict[Pattern, Value] = {"full": i}
+
+    def __call__(self, source: Buffer | Value, pattern: Pattern) -> Value:
+        if isinstance(source, Value):
+            return source
+        return self.b.load(source, self._index(pattern))
+
+    def _index(self, pattern: Pattern) -> Value:
+        if pattern not in self.index:
+            assert self.d is not None
+            op: IntOp | ArithOp = "rem" if pattern == "row" else "div"
+            self.index[pattern] = self.b.binary(op, self.i, self.d)
+        return self.index[pattern]
 
 
 def launch_dims(n: int, sm_count: int) -> tuple[Dims, Dims]:

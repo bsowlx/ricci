@@ -26,6 +26,16 @@ def test_exp_snapshot() -> None:
     check_snapshot("exp_f32.ptx", emit([unary("exp")]))
 
 
+def test_broadcast_snapshot() -> None:
+    check_snapshot("sub_f32_col_row.ptx", emit([binary("sub", "col", "row")]))
+
+
+def test_scalar_parameter() -> None:
+    ptx = emit([binary("mul", "scalar", "full")])
+    assert "    .param .f32 x," in ptx
+    assert "ld.param.f32 %f0, [x];" in ptx
+
+
 @pytest.mark.parametrize(
     ("op", "instruction"),
     [("add", "add.rn.f32"), ("mul", "mul.rn.f32"), ("div", "div.rn.f32"), ("max", "max.f32")],
