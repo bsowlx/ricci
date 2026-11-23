@@ -2,6 +2,7 @@ import pytest
 
 from ricci.kernel.elementwise import binary
 from ricci.kernel.ir import Buffer, Builder, Kernel, KernelError, Load, Store, Value, verify
+from ricci.kernel.reduction import reduction
 
 ADD = """\
 kernel add_f32(x: f32*, y: f32*, out: f32*, %n: i32) {
@@ -44,6 +45,15 @@ COL_ROW = """\
     store out[%i], %11
   }"""
 
+MAX_COL = """  for %c = %6 to %cols step %8 {
+    %12 = for %k = %c to %1 step %cols carry(%9 = %0) {
+      %10 = load x[%k]
+      %11 = max %9, %10
+      yield %11
+    }
+    store out[%c], %12
+  }"""
+
 
 def test_print() -> None:
     assert str(binary("add")) == ADD
@@ -51,6 +61,14 @@ def test_print() -> None:
 
 def test_print_broadcast() -> None:
     assert COL_ROW in str(binary("sub", "col", "row"))
+
+
+def test_print_fold() -> None:
+    assert MAX_COL in str(reduction("max", "col"))
+
+
+def test_print_shuffle() -> None:
+    assert "%21 = shuffle.xor %20, 16" in str(reduction("sum", "row"))
 
 
 def test_rem_needs_ints() -> None:
@@ -110,4 +128,51 @@ def test_bool_buffer() -> None:
     b = Builder("k")
     b.buffer("mask", "bool")
     with pytest.raises(KernelError, match="cannot hold bool"):
+        b.build()
+
+
+def fold_kernel() -> tuple[Builder, Buffer, Value]:
+    b = Builder("k")
+    return b, b.buffer("out"), b.scalar("n")
+
+
+def test_fold_needs_next() -> None:
+    b, _, n = fold_kernel()
+    with pytest.raises(KernelError, match="never set `next`"), b.fold(n, n, n, b.const(0.0)):
+        pass
+
+
+def test_fold_result_only_after_loop() -> None:
+    b, _, n = fold_kernel()
+    with (
+        pytest.raises(KernelError, match="inside its own loop"),
+        b.fold(n, n, n, b.const(0.0)) as f,
+    ):
+        f.next = f.result
+
+
+def test_fold_next_in_body() -> None:
+    b, out, n = fold_kernel()
+    with b.fold(n, n, n, b.const(0.0)) as f:
+        with b.when(b.binary("lt", f.index, n)):
+            inner = b.binary("add", f.acc, f.acc)
+        f.next = inner
+    b.store(out, n, f.result)
+    with pytest.raises(KernelError, match="not defined at the end of the loop body"):
+        b.build()
+
+
+def test_carry_type() -> None:
+    b, out, n = fold_kernel()
+    with b.fold(n, n, n, b.const(0.0)) as f:
+        f.next = n
+    b.store(out, n, f.result)
+    with pytest.raises(KernelError, match="carried value must be f32"):
+        b.build()
+
+
+def test_shuffle_mask() -> None:
+    b, out, n = fold_kernel()
+    b.store(out, n, b.shuffle_xor(b.const(1.0), 32))
+    with pytest.raises(KernelError, match="outside a warp"):
         b.build()

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 Scalar = Literal["f32", "i32", "bool"]
-Special = Literal["tid.x", "ntid.x", "ctaid.x", "nctaid.x"]
+Special = Literal["tid.x", "ntid.x", "ctaid.x", "nctaid.x", "laneid"]
 UnaryOp = Literal["neg", "abs", "exp", "log", "sqrt", "tanh"]
 ArithOp = Literal["add", "sub", "mul", "div", "max", "min"]
 IntOp = Literal["rem"]
@@ -91,6 +91,33 @@ class Store:
 
 
 @dataclass(frozen=True, slots=True)
+class Shuffle:
+    """Read `a` from the lane whose id is this lane's id XOR `mask`.
+
+    One butterfly step inside a warp: after masks 16, 8, 4, 2, 1 every lane has seen every
+    other lane's value. All 32 lanes of the warp must reach it together.
+    """
+
+    out: Value
+    a: Value
+    mask: int
+
+
+@dataclass(frozen=True, slots=True)
+class Carry:
+    """A value handed from each round of a loop to the next, like MLIR's `iter_args`.
+
+    Inside the body it is `acc`. The first round sees `init`, each later round sees the
+    `next` of the round before, and after the loop the last `next` is `out`.
+    """
+
+    acc: Value
+    init: Value
+    next: Value
+    out: Value
+
+
+@dataclass(frozen=True, slots=True)
 class For:
     """`var` runs from `start` while `var < stop`, adding `step` each time."""
 
@@ -99,6 +126,7 @@ class For:
     stop: Value
     step: Value
     body: tuple[Op, ...]
+    carry: Carry | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +135,7 @@ class If:
     body: tuple[Op, ...]
 
 
-Op = Const | ReadSpecial | Unary | Binary | Load | Store | For | If
+Op = Const | ReadSpecial | Unary | Binary | Shuffle | Load | Store | For | If
 Param = Buffer | Value
 
 
@@ -122,6 +150,22 @@ class Kernel:
 
 
 # -- builder ----------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class Fold:
+    """What `Builder.fold` hands its body: set `next` there, read `result` after the loop."""
+
+    index: Value
+    acc: Value
+    next: Value | None = None
+    out: Value | None = None
+
+    @property
+    def result(self) -> Value:
+        if self.out is None:
+            raise KernelError("fold result read inside its own loop")
+        return self.out
 
 
 class Builder:
@@ -156,6 +200,9 @@ class Builder:
         type: Scalar = "bool" if op in COMPARE else a.type
         return self._add(lambda out: Binary(out, op, a, b), type)
 
+    def shuffle_xor(self, a: Value, mask: int) -> Value:
+        return self._add(lambda out: Shuffle(out, a, mask), a.type)
+
     def load(self, buf: Buffer, index: Value) -> Value:
         return self._add(lambda out: Load(out, buf, index), buf.elem)
 
@@ -171,6 +218,21 @@ class Builder:
         yield var
         body = self._blocks.pop()
         self._blocks[-1].append(For(var, start, stop, step, tuple(body)))
+
+    @contextmanager
+    def fold(
+        self, start: Value, stop: Value, step: Value, init: Value, name: str = ""
+    ) -> Generator[Fold, None, None]:
+        """A loop that carries one value from round to round; see `Carry`."""
+        fold = Fold(self._fresh("i32", name), self._fresh(init.type))
+        self._blocks.append([])
+        yield fold
+        body = self._blocks.pop()
+        if fold.next is None:
+            raise KernelError("fold body never set `next`")
+        fold.out = self._fresh(init.type)
+        carry = Carry(fold.acc, init, fold.next, fold.out)
+        self._blocks[-1].append(For(fold.index, start, stop, step, tuple(body), carry))
 
     @contextmanager
     def when(self, cond: Value) -> Generator[None, None, None]:
@@ -227,13 +289,20 @@ def _format_body(body: tuple[Op, ...], depth: int, lines: list[str]) -> None:
                 lines.append(f"{pad}{out} = {name} {a}")
             case Binary(out, name, a, b):
                 lines.append(f"{pad}{out} = {name} {a}, {b}")
+            case Shuffle(out, a, mask):
+                lines.append(f"{pad}{out} = shuffle.xor {a}, {mask}")
             case Load(out, buf, index):
                 lines.append(f"{pad}{out} = load {buf.name}[{index}]")
             case Store(buf, index, value):
                 lines.append(f"{pad}store {buf.name}[{index}], {value}")
-            case For(var, start, stop, step, inner):
-                lines.append(f"{pad}for {var} = {start} to {stop} step {step} {{")
+            case For(var, start, stop, step, inner, carry):
+                head = f"for {var} = {start} to {stop} step {step}"
+                if carry:
+                    head = f"{carry.out} = {head} carry({carry.acc} = {carry.init})"
+                lines.append(f"{pad}{head} {{")
                 _format_body(inner, depth + 1, lines)
+                if carry:
+                    lines.append(f"{pad}  yield {carry.next}")
                 lines.append(f"{pad}}}")
             case If(cond, inner):
                 lines.append(f"{pad}if {cond} {{")
@@ -278,11 +347,11 @@ def _verify_body(
             if v.name not in scope:
                 raise fail(f"{v} used before it is defined")
 
-    def define(v: Value) -> None:
+    def define(v: Value, into: set[str] = scope) -> None:
         if v.name in every:
             raise fail(f"{v} defined twice")
         every.add(v.name)
-        scope.add(v.name)
+        into.add(v.name)
 
     def buffer(b: Buffer) -> None:
         if b.name not in buffers:
@@ -313,6 +382,14 @@ def _verify_body(
                     raise fail(f"`{name}` does not take {a.type}")
                 expect(out, "bool" if name in COMPARE else a.type, f"result of `{name}`")
                 define(out)
+            case Shuffle(out, a, mask):
+                use(a)
+                if a.type == "bool":
+                    raise fail("`shuffle` does not take bool")
+                if not 0 < mask < 32:
+                    raise fail(f"shuffle mask {mask} is outside a warp")
+                expect(out, a.type, "result of `shuffle`")
+                define(out)
             case Load(out, buf, index):
                 buffer(buf)
                 use(index)
@@ -324,16 +401,22 @@ def _verify_body(
                 use(index, value)
                 expect(index, "i32", "index")
                 expect(value, buf.elem, f"store to `{buf.name}`")
-            case For(var, start, stop, step, inner):
+            case For(var, start, stop, step, inner, carry):
                 use(start, stop, step)
                 for v in (var, start, stop, step):
                     expect(v, "i32", "loop bound")
                 inner_scope = set(scope)
-                if var.name in every:
-                    raise fail(f"{var} defined twice")
-                every.add(var.name)
-                inner_scope.add(var.name)
+                define(var, inner_scope)
+                if carry:
+                    use(carry.init)
+                    for v in (carry.acc, carry.next, carry.out):
+                        expect(v, carry.init.type, "carried value")
+                    define(carry.acc, inner_scope)
                 _verify_body(kernel, inner, inner_scope, every, buffers)
+                if carry:
+                    if carry.next.name not in inner_scope:
+                        raise fail(f"{carry.next} is not defined at the end of the loop body")
+                    define(carry.out)
             case If(cond, inner):
                 use(cond)
                 expect(cond, "bool", "condition")

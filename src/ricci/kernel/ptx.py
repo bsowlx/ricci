@@ -20,6 +20,7 @@ from ricci.kernel.ir import (
     Op,
     ReadSpecial,
     Scalar,
+    Shuffle,
     Store,
     Unary,
     Value,
@@ -28,7 +29,7 @@ from ricci.kernel.ir import (
 PTX_VERSION = "7.8"
 
 _PREFIX: dict[Scalar, str] = {"f32": "%f", "i32": "%r", "bool": "%p"}
-_TYPE: dict[Scalar, str] = {"f32": "f32", "i32": "s32"}
+_TYPE: dict[Scalar, str] = {"f32": "f32", "i32": "s32", "bool": "pred"}
 _BYTES: dict[Scalar, int] = {"f32": 4, "i32": 4}
 _DECLS = (("%p", "pred"), ("%r", "b32"), ("%f", "f32"), ("%rd", "b64"))
 
@@ -128,6 +129,9 @@ class _Emitter:
         self.labels += 1
         return name
 
+    def move(self, reg: str, value: Value) -> None:
+        self.ins(f"mov.{_TYPE[value.type]} {reg}, {self.reg(value)}")
+
     def address(self, buf: Buffer, index: Value) -> str:
         offset, addr = self.new("%rd"), self.new("%rd")
         self.ins(f"mul.wide.s32 {offset}, {self.reg(index)}, {_BYTES[buf.elem]}")
@@ -155,24 +159,36 @@ class _Emitter:
                 else:
                     table = _FLOAT_BINARY if a.type == "f32" else _INT_BINARY
                     self.ins(f"{table[name]} {self.define(out)}, {x}, {y}")
+            case Shuffle(out, a, mask):
+                # Clamp 31: the whole warp is one segment. Member mask -1: all 32 lanes.
+                self.ins(f"shfl.sync.bfly.b32 {self.define(out)}, {self.reg(a)}, {mask}, 31, -1")
             case Load(out, buf, index):
                 addr = self.address(buf, index)
                 self.ins(f"ld.global.{_TYPE[buf.elem]} {self.define(out)}, [{addr}]")
             case Store(buf, index, value):
                 addr = self.address(buf, index)
                 self.ins(f"st.global.{_TYPE[buf.elem]} [{addr}], {self.reg(value)}")
-            case For(var, start, stop, step, inner):
+            case For(var, start, stop, step, inner, carry):
                 i, done = self.define(var), self.new("%p")
                 head = self.label()
                 end = f"{head}_end"
                 self.ins(f"mov.s32 {i}, {self.reg(start)}")
+                # A carried value lives in one register for the whole loop; that register
+                # is also the loop's result.
+                acc = self.define(carry.acc) if carry else ""
+                if carry:
+                    self.move(acc, carry.init)
                 self.lines.append(f"{head}:")
                 self.ins(f"setp.ge.s32 {done}, {i}, {self.reg(stop)}")
                 self.ins(f"@{done} bra {end}")
                 self.body(inner)
+                if carry:
+                    self.move(acc, carry.next)
                 self.ins(f"add.s32 {i}, {i}, {self.reg(step)}")
                 self.ins(f"bra.uni {head}")
                 self.lines.append(f"{end}:")
+                if carry:
+                    self.regs[carry.out.name] = acc
             case If(cond, inner):
                 end = f"{self.label()}_end"
                 self.ins(f"@!{self.reg(cond)} bra {end}")

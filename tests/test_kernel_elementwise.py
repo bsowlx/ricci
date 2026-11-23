@@ -1,19 +1,15 @@
-import ctypes
 import itertools
 import math
-from collections.abc import Callable, Iterator
-from typing import Any
+from collections.abc import Callable
 
 import numpy as np
 import pytest
-from numpy.typing import NDArray
 
+import harness
+from harness import F32, GPU
 from ricci.kernel.elementwise import THREADS, Pattern, binary, launch_dims, unary
-from ricci.kernel.ir import ArithOp, Buffer, Kernel, UnaryOp
-from ricci.kernel.ptx import emit
-from ricci.runtime.cuda import Context, Device, Driver
+from ricci.kernel.ir import ArithOp, Kernel, UnaryOp
 
-F32 = NDArray[np.float32]
 Operand = F32 | np.float32
 
 BINARY: dict[ArithOp, Callable[[Operand, Operand], F32]] = {
@@ -43,44 +39,10 @@ PATTERNS: list[Pattern] = ["full", "row", "col", "scalar"]
 PAIRS = [(x, y) for x, y in itertools.product(PATTERNS, PATTERNS) if (x, y) != ("scalar", "scalar")]
 
 
-@pytest.fixture(scope="module")
-def gpu() -> Iterator[tuple[Context, Device]]:
-    driver = Driver()
-    yield driver.context(), driver.devices()[0]
-
-
-def run(
-    gpu: tuple[Context, Device], kernel: Kernel, inputs: dict[str, Operand], shape: tuple[int, ...]
-) -> F32:
-    """Launch `kernel` with arguments matched to its parameters by name."""
-    ctx, device = gpu
-    out = np.empty(shape, np.float32)
-    sizes = {"n": math.prod(shape), "d": shape[-1]}
-    module = ctx.load_ptx(emit([kernel], device.target))
-    buffers: dict[str, ctypes.c_uint64] = {}
-    args: list[Any] = []
-    try:
-        for p in kernel.params:
-            value = inputs.get(p.name)
-            if isinstance(p, Buffer):
-                host = out if p.name == "out" else np.ascontiguousarray(value, np.float32)
-                buf = buffers[p.name] = ctx.alloc(max(host.nbytes, 4))
-                if p.name != "out" and host.nbytes:
-                    ctx.to_device(buf, host.ctypes.data, host.nbytes)
-                args.append(buf)
-            elif value is not None:
-                args.append(ctypes.c_float(float(value)))
-            else:
-                args.append(ctypes.c_int32(sizes[p.name]))
-        grid, block = launch_dims(sizes["n"], device.sm_count)
-        ctx.launch(module.function(kernel.name), grid, block, args)
-        ctx.synchronize()
-        ctx.to_host(out.ctypes.data, buffers["out"], out.nbytes)
-        return out
-    finally:
-        for buf in buffers.values():
-            ctx.free(buf)
-        module.unload()
+def run(gpu: GPU, kernel: Kernel, inputs: dict[str, Operand], shape: tuple[int, ...]) -> F32:
+    n = math.prod(shape)
+    sizes = {"n": n, "d": shape[-1]}
+    return harness.run(gpu, kernel, {**sizes, **inputs}, shape, launch_dims(n, gpu[1].sm_count))
 
 
 def random(shape: int | tuple[int, ...], seed: int = 0) -> F32:
@@ -101,7 +63,7 @@ def operand(pattern: Pattern, seed: int) -> Operand:
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("op", list(BINARY))
-def test_binary(gpu: tuple[Context, Device], op: ArithOp) -> None:
+def test_binary(gpu: GPU, op: ArithOp) -> None:
     x, y = random(N, 1), random(N, 2)
     with np.errstate(divide="ignore"):
         expected = BINARY[op](x, y)
@@ -111,7 +73,7 @@ def test_binary(gpu: tuple[Context, Device], op: ArithOp) -> None:
 @pytest.mark.gpu
 @pytest.mark.parametrize("op", ["sub", "div"])
 @pytest.mark.parametrize(("px", "py"), PAIRS)
-def test_broadcast(gpu: tuple[Context, Device], op: ArithOp, px: Pattern, py: Pattern) -> None:
+def test_broadcast(gpu: GPU, op: ArithOp, px: Pattern, py: Pattern) -> None:
     x, y = operand(px, 1), operand(py, 2)
     with np.errstate(divide="ignore"):
         expected = BINARY[op](x, y) + np.zeros((ROWS, COLS), np.float32)
@@ -121,7 +83,7 @@ def test_broadcast(gpu: tuple[Context, Device], op: ArithOp, px: Pattern, py: Pa
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("op", list(UNARY))
-def test_unary(gpu: tuple[Context, Device], op: UnaryOp) -> None:
+def test_unary(gpu: GPU, op: UnaryOp) -> None:
     x = random(N)
     if op in ("log", "sqrt"):
         x = np.abs(x) + np.float32(0.01)
@@ -132,7 +94,7 @@ def test_unary(gpu: tuple[Context, Device], op: UnaryOp) -> None:
 
 @pytest.mark.gpu
 @pytest.mark.parametrize("n", [1, THREADS - 1, THREADS, THREADS + 1, 3 * THREADS + 7])
-def test_sizes(gpu: tuple[Context, Device], n: int) -> None:
+def test_sizes(gpu: GPU, n: int) -> None:
     x, y = random(n, 1), random(n, 2)
     np.testing.assert_array_equal(run(gpu, binary("add"), {"x": x, "y": y}, (n,)), x + y)
 
