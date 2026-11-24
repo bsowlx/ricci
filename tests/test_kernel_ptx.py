@@ -5,6 +5,7 @@ import pytest
 
 from ricci.kernel.elementwise import binary, unary
 from ricci.kernel.ir import ArithOp, Builder, UnaryOp
+from ricci.kernel.matmul import matmul
 from ricci.kernel.ptx import emit
 from ricci.kernel.reduction import reduction
 
@@ -33,6 +34,20 @@ def test_broadcast_snapshot() -> None:
 
 def test_reduction_snapshot() -> None:
     check_snapshot("sum_f32_row.ptx", emit([reduction("sum", "row")]))
+
+
+def test_matmul_snapshot() -> None:
+    check_snapshot("matmul_f32_nn.ptx", emit([matmul()]))
+
+
+def test_shared_memory() -> None:
+    ptx = emit([matmul()])
+    assert "    .shared .align 4 .f32 xs[272];" in ptx
+    assert "mov.u64 %rd6, xs;" in ptx
+    assert "ld.shared.f32" in ptx
+    assert "st.shared.f32" in ptx
+    assert ptx.count("    bar.sync 0;") == 2
+    assert "    fma.rn.f32 " in ptx
 
 
 def test_shuffle() -> None:

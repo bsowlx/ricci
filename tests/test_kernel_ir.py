@@ -2,6 +2,7 @@ import pytest
 
 from ricci.kernel.elementwise import binary
 from ricci.kernel.ir import Buffer, Builder, Kernel, KernelError, Load, Store, Value, verify
+from ricci.kernel.matmul import matmul
 from ricci.kernel.reduction import reduction
 
 ADD = """\
@@ -176,3 +177,36 @@ def test_shuffle_mask() -> None:
     b.store(out, n, b.shuffle_xor(b.const(1.0), 32))
     with pytest.raises(KernelError, match="outside a warp"):
         b.build()
+
+
+SHARED = """\
+kernel matmul_f32_nn(x: f32*, y: f32*, out: f32*, %m: i32, %k: i32, %n: i32) {
+  shared xs[272]: f32
+  shared ys[272]: f32"""
+
+
+def test_print_shared_and_barrier() -> None:
+    text = str(matmul())
+    assert text.startswith(SHARED)
+    assert "    barrier\n" in text
+    assert "%39 = fma %35, %38, %32" in text
+
+
+def test_fma_needs_floats() -> None:
+    b, out, n = fold_kernel()
+    b.store(out, n, b.fma(n, n, n))
+    with pytest.raises(KernelError, match="`fma` operand must be f32"):
+        b.build()
+
+
+def test_shared_needs_size() -> None:
+    b, _, n = fold_kernel()
+    b.store(b.shared("tile", 0), n, b.const(1.0))
+    with pytest.raises(KernelError, match="needs a size"):
+        b.build()
+
+
+def test_parameter_must_be_global() -> None:
+    k = Kernel("k", (Buffer("x", "f32", "shared", 4),), ())
+    with pytest.raises(KernelError, match="parameters are global"):
+        verify(k)
