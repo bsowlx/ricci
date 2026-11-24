@@ -10,9 +10,11 @@ import struct
 from collections.abc import Sequence
 
 from ricci.kernel.ir import (
+    Barrier,
     Binary,
     Buffer,
     Const,
+    Fma,
     For,
     If,
     Kernel,
@@ -92,6 +94,9 @@ class _Emitter:
                 case Value(name, type):
                     params.append(f"    .param .{_TYPE[type]} {name}")
                     self.ins(f"ld.param.{_TYPE[type]} {self.define(p)}, [{name}]")
+        for s in k.shared:
+            self.bases[s.name] = base = self.new("%rd")
+            self.ins(f"mov.u64 {base}, {s.name}")
         self.body(k.body)
         self.ins("ret")
 
@@ -100,6 +105,7 @@ class _Emitter:
             for prefix, kind in _DECLS
             if (n := self.counts[prefix])
         ]
+        decls += [f"    .shared .align 4 .{_TYPE[s.elem]} {s.name}[{s.size}];" for s in k.shared]
         listed = ",\n".join(params)
         signature = (
             f".visible .entry {k.name}(\n{listed}\n)" if params else f".visible .entry {k.name}()"
@@ -159,15 +165,20 @@ class _Emitter:
                 else:
                     table = _FLOAT_BINARY if a.type == "f32" else _INT_BINARY
                     self.ins(f"{table[name]} {self.define(out)}, {x}, {y}")
+            case Fma(out, a, b, c):
+                regs = ", ".join(self.reg(v) for v in (a, b, c))
+                self.ins(f"fma.rn.f32 {self.define(out)}, {regs}")
+            case Barrier():
+                self.ins("bar.sync 0")
             case Shuffle(out, a, mask):
                 # Clamp 31: the whole warp is one segment. Member mask -1: all 32 lanes.
                 self.ins(f"shfl.sync.bfly.b32 {self.define(out)}, {self.reg(a)}, {mask}, 31, -1")
             case Load(out, buf, index):
                 addr = self.address(buf, index)
-                self.ins(f"ld.global.{_TYPE[buf.elem]} {self.define(out)}, [{addr}]")
+                self.ins(f"ld.{buf.space}.{_TYPE[buf.elem]} {self.define(out)}, [{addr}]")
             case Store(buf, index, value):
                 addr = self.address(buf, index)
-                self.ins(f"st.global.{_TYPE[buf.elem]} [{addr}], {self.reg(value)}")
+                self.ins(f"st.{buf.space}.{_TYPE[buf.elem]} [{addr}], {self.reg(value)}")
             case For(var, start, stop, step, inner, carry):
                 i, done = self.define(var), self.new("%p")
                 head = self.label()

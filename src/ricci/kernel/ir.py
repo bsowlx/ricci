@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 Scalar = Literal["f32", "i32", "bool"]
-Special = Literal["tid.x", "ntid.x", "ctaid.x", "nctaid.x", "laneid"]
+Special = Literal["tid.x", "tid.y", "ntid.x", "ctaid.x", "ctaid.y", "nctaid.x", "laneid"]
+Space = Literal["global", "shared"]
 UnaryOp = Literal["neg", "abs", "exp", "log", "sqrt", "tanh"]
 ArithOp = Literal["add", "sub", "mul", "div", "max", "min"]
 IntOp = Literal["rem"]
@@ -40,10 +41,16 @@ class Value:
 
 @dataclass(frozen=True, slots=True)
 class Buffer:
-    """A kernel parameter pointing at a tensor in global memory."""
+    """An array: a kernel parameter in global memory, or the block's own shared memory.
+
+    Shared memory is small and fast, and every thread of a block sees the same copy.
+    Only shared buffers have a `size`, in elements.
+    """
 
     name: str
     elem: Scalar
+    space: Space = "global"
+    size: int = 0
 
 
 # -- steps ------------------------------------------------------------------------
@@ -91,6 +98,16 @@ class Store:
 
 
 @dataclass(frozen=True, slots=True)
+class Fma:
+    """`a * b + c` with a single rounding."""
+
+    out: Value
+    a: Value
+    b: Value
+    c: Value
+
+
+@dataclass(frozen=True, slots=True)
 class Shuffle:
     """Read `a` from the lane whose id is this lane's id XOR `mask`.
 
@@ -101,6 +118,11 @@ class Shuffle:
     out: Value
     a: Value
     mask: int
+
+
+@dataclass(frozen=True, slots=True)
+class Barrier:
+    """Wait until every thread of the block gets here. All of them must reach it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,7 +157,7 @@ class If:
     body: tuple[Op, ...]
 
 
-Op = Const | ReadSpecial | Unary | Binary | Shuffle | Load | Store | For | If
+Op = Const | ReadSpecial | Unary | Binary | Fma | Shuffle | Barrier | Load | Store | For | If
 Param = Buffer | Value
 
 
@@ -144,6 +166,7 @@ class Kernel:
     name: str
     params: tuple[Param, ...]
     body: tuple[Op, ...]
+    shared: tuple[Buffer, ...] = ()
 
     def __str__(self) -> str:
         return format_kernel(self)
@@ -174,12 +197,18 @@ class Builder:
     def __init__(self, name: str) -> None:
         self.name = name
         self._params: list[Param] = []
+        self._shared: list[Buffer] = []
         self._blocks: list[list[Op]] = [[]]
         self._count = 0
 
     def buffer(self, name: str, elem: Scalar = "f32") -> Buffer:
         buf = Buffer(name, elem)
         self._params.append(buf)
+        return buf
+
+    def shared(self, name: str, size: int, elem: Scalar = "f32") -> Buffer:
+        buf = Buffer(name, elem, "shared", size)
+        self._shared.append(buf)
         return buf
 
     def scalar(self, name: str, type: Scalar = "i32") -> Value:
@@ -199,6 +228,12 @@ class Builder:
     def binary(self, op: BinaryOp, a: Value, b: Value) -> Value:
         type: Scalar = "bool" if op in COMPARE else a.type
         return self._add(lambda out: Binary(out, op, a, b), type)
+
+    def fma(self, a: Value, b: Value, c: Value) -> Value:
+        return self._add(lambda out: Fma(out, a, b, c), a.type)
+
+    def barrier(self) -> None:
+        self._blocks[-1].append(Barrier())
 
     def shuffle_xor(self, a: Value, mask: int) -> Value:
         return self._add(lambda out: Shuffle(out, a, mask), a.type)
@@ -242,7 +277,7 @@ class Builder:
         self._blocks[-1].append(If(cond, tuple(body)))
 
     def build(self) -> Kernel:
-        kernel = Kernel(self.name, tuple(self._params), tuple(self._blocks[0]))
+        kernel = Kernel(self.name, tuple(self._params), tuple(self._blocks[0]), tuple(self._shared))
         verify(kernel)
         return kernel
 
@@ -264,6 +299,7 @@ class Builder:
 def format_kernel(kernel: Kernel) -> str:
     params = ", ".join(_param(p) for p in kernel.params)
     lines = [f"kernel {kernel.name}({params}) {{"]
+    lines += [f"  shared {s.name}[{s.size}]: {s.elem}" for s in kernel.shared]
     _format_body(kernel.body, 1, lines)
     lines.append("}")
     return "\n".join(lines)
@@ -289,8 +325,12 @@ def _format_body(body: tuple[Op, ...], depth: int, lines: list[str]) -> None:
                 lines.append(f"{pad}{out} = {name} {a}")
             case Binary(out, name, a, b):
                 lines.append(f"{pad}{out} = {name} {a}, {b}")
+            case Fma(out, a, b, c):
+                lines.append(f"{pad}{out} = fma {a}, {b}, {c}")
             case Shuffle(out, a, mask):
                 lines.append(f"{pad}{out} = shuffle.xor {a}, {mask}")
+            case Barrier():
+                lines.append(f"{pad}barrier")
             case Load(out, buf, index):
                 lines.append(f"{pad}{out} = load {buf.name}[{index}]")
             case Store(buf, index, value):
@@ -321,17 +361,25 @@ def verify(kernel: Kernel) -> None:
     """Raise `KernelError` unless every value is defined once, before use, with the right type."""
     defined: set[str] = set()
     buffers: set[str] = set()
-    for p in kernel.params:
+
+    def fail(message: str) -> KernelError:
+        return KernelError(f"{kernel.name}: {message}")
+
+    for p in (*kernel.params, *kernel.shared):
         if p.name in defined | buffers:
-            raise KernelError(f"{kernel.name}: parameter `{p.name}` declared twice")
+            raise fail(f"`{p.name}` declared twice")
         match p:
-            case Buffer(name, elem):
+            case Buffer(name, elem, space, size):
                 if elem == "bool":
-                    raise KernelError(f"{kernel.name}: buffer `{name}` cannot hold bool")
+                    raise fail(f"buffer `{name}` cannot hold bool")
+                if (space == "shared") != (p in kernel.shared):
+                    raise fail(f"buffer `{name}`: parameters are global, the rest shared")
+                if space == "shared" and size <= 0:
+                    raise fail(f"shared buffer `{name}` needs a size")
                 buffers.add(name)
             case Value(name, type):
                 if type == "bool":
-                    raise KernelError(f"{kernel.name}: parameter `%{name}` cannot be bool")
+                    raise fail(f"parameter `%{name}` cannot be bool")
                 defined.add(name)
     _verify_body(kernel.name, kernel.body, set(defined), defined, buffers)
 
@@ -382,6 +430,13 @@ def _verify_body(
                     raise fail(f"`{name}` does not take {a.type}")
                 expect(out, "bool" if name in COMPARE else a.type, f"result of `{name}`")
                 define(out)
+            case Fma(out, a, b, c):
+                use(a, b, c)
+                for v in (out, a, b, c):
+                    expect(v, "f32", "`fma` operand")
+                define(out)
+            case Barrier():
+                pass
             case Shuffle(out, a, mask):
                 use(a)
                 if a.type == "bool":
