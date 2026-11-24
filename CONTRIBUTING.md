@@ -15,6 +15,8 @@ ruff format . && ruff check . && pyright && pytest
 ```
 
 GPU tests are marked `gpu` and skip automatically without an NVIDIA driver.
+ptxas tests assemble every generated kernel for several GPU generations. They need no GPU;
+ptxas comes with the dev extras everywhere but macOS, where they skip.
 
 ## Branches
 

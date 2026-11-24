@@ -23,7 +23,13 @@ classifiers = [
 dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "pyright>=1.1.380"]
+dev = [
+  "pytest>=8",
+  "ruff>=0.6",
+  "pyright>=1.1.380",
+  # ptxas, to check generated PTX without a GPU. NVIDIA ships no macOS build.
+  "nvidia-cuda-nvcc-cu12>=12.0; sys_platform != 'darwin'",
+]
 
 [project.urls]
 Homepage = "https://github.com/bsowlx/ricci"
