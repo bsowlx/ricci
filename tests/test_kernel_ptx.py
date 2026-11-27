@@ -1,6 +1,3 @@
-import os
-from pathlib import Path
-
 import pytest
 
 from ricci.kernel.elementwise import binary, unary
@@ -8,16 +5,7 @@ from ricci.kernel.ir import ArithOp, Builder, UnaryOp
 from ricci.kernel.matmul import matmul
 from ricci.kernel.ptx import emit
 from ricci.kernel.reduction import reduction
-
-SNAPSHOTS = Path(__file__).parent / "snapshots"
-
-
-def check_snapshot(name: str, text: str) -> None:
-    """Compare with `tests/snapshots/<name>`; `RICCI_UPDATE_SNAPSHOTS=1` rewrites it."""
-    path = SNAPSHOTS / name
-    if os.environ.get("RICCI_UPDATE_SNAPSHOTS"):
-        path.write_text(text, encoding="utf-8", newline="\n")
-    assert text == path.read_text(encoding="utf-8")
+from snapshot import check_snapshot
 
 
 def test_add_snapshot() -> None:
