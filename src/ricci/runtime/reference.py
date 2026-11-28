@@ -60,7 +60,7 @@ def _mnist(path: str, count: int, images: bool, span: Span) -> Any:
         raise RuntimeFault(
             "R03", f"MNIST data does not match the declared shape for {count} samples", span
         )
-    values = np.ndarray(
+    values: np.ndarray[Any, np.dtype[np.uint8]] = np.ndarray(
         (count, 784) if images else (count,), dtype=np.uint8, buffer=data, offset=len(header)
     )
     if images:
