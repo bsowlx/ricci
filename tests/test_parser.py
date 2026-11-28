@@ -70,8 +70,8 @@ def test_stage_snapshot(stage: str, capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.parametrize(
     ("file", "golden"),
     [
-        ("four.ri", "E0201-E0203-E0204-E0205.txt"),
-        ("unclosed.ri", "E0202.txt"),
+        ("four.ri", "E0201-E0203-E0204-E0205.stderr"),
+        ("unclosed.ri", "E0202.stderr"),
     ],
 )
 def test_diagnostics(

@@ -20,7 +20,7 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Topic :: Software Development :: Compilers",
 ]
-dependencies = ["numpy>=1.26"]
+dependencies = ["numpy>=1.26", "rich>=13"]
 
 [project.optional-dependencies]
 dev = [

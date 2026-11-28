@@ -15,7 +15,7 @@ from typing import get_args
 
 import pytest
 
-from ricci.kernel.elementwise import Pattern, binary, unary
+from ricci.kernel.elementwise import Pattern, binary, one_hot, unary
 from ricci.kernel.ir import ArithOp, Kernel, UnaryOp
 from ricci.kernel.matmul import matmul
 from ricci.kernel.ptx import emit
@@ -29,6 +29,7 @@ def all_kernels() -> list[Kernel]:
     patterns: tuple[Pattern, ...] = get_args(Pattern)
     pairs = [p for p in itertools.product(patterns, patterns) if p != ("scalar", "scalar")]
     return [
+        one_hot(),
         *(unary(op) for op in get_args(UnaryOp)),
         *(binary(op, x, y) for op in get_args(ArithOp) for x, y in pairs),
         *(reduction(op, axis) for op in get_args(ReduceOp) for axis in get_args(Axis)),
@@ -81,4 +82,4 @@ def test_ptxas_rejects_invalid_ptx(ptxas: str, tmp_path: Path) -> None:
 
 def test_catalogue_is_complete() -> None:
     # 6 unary, 6 ops x 15 broadcast pairs, 2 x 2 reductions, 4 matmul layouts.
-    assert len(all_kernels()) == 6 + 6 * 15 + 4 + 4
+    assert len(all_kernels()) == 6 + 6 * 15 + 4 + 4 + 1

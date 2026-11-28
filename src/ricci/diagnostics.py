@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import TextIO
+
+from rich.cells import cell_len
+from rich.console import Console
+from rich.text import Text
 
 from ricci.span import Source, Span
 
@@ -118,15 +124,43 @@ def render(d: Diagnostic, source: Source) -> str:
     line = source.line(d.span.line)
     width = len(str(d.span.line))
     gutter = " " * width
-    caret = " " * (d.span.col - 1) + "^" * max(1, min(d.span.length, len(line) - d.span.col + 1))
+    start = d.span.col - 1
+    prefix = cell_len(line[:start].expandtabs(4))
+    end = cell_len(line[: start + d.span.length].expandtabs(4))
+    caret = " " * prefix + "^" + "~" * max(0, end - prefix - 1)
+    severity = "notice" if d.code == "R02" else "error"
     lines = [
-        f"error[{d.code}]: {d.message}",
+        f"{severity}[{d.code}]: {d.message}",
         f" --> {d.span}",
         f"{gutter} |",
-        f"{d.span.line} | {line}",
+        f"{d.span.line} | {line.expandtabs(4)}",
         f"{gutter} | {caret} {d.label}".rstrip(),
     ]
     lines.extend(f"  = note: {note}" for note in d.notes)
     if d.help:
         lines.append(f"help: {d.help}")
     return "\n".join(lines)
+
+
+def report(diagnostics: Diagnostics, source: Source, stream: TextIO) -> int:
+    """Print errors in source order. R02 announces a successful CPU fallback."""
+    colour = stream.isatty() and "NO_COLOR" not in os.environ
+    console = Console(
+        file=stream,
+        force_terminal=colour,
+        color_system="auto" if colour else None,
+        highlight=False,
+        markup=False,
+    )
+    count = 0
+    for d in diagnostics.sorted():
+        body = render(d, source)
+        if d.code != "R02":
+            count += 1
+            body = f"{count}. {body}"
+        text = Text(body)
+        text.stylize("bold yellow" if d.code == "R02" else "bold red", 0, body.index("\n"))
+        console.print(text, soft_wrap=True)
+    if count:
+        console.print(f"{count} error{'s' if count != 1 else ''}", style="bold red", soft_wrap=True)
+    return int(count > 0)

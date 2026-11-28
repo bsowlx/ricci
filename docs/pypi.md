@@ -13,13 +13,16 @@ fn forward<B>(p: Params, x: f32[B, 784]) -> f32[B, 10] {
 
 ## Status
 
-Early development. This first release ships the CUDA driver runtime and one command:
+The CLI checks and runs Ricci source, emits compiler stages, and probes the NVIDIA driver.
 
-```
-pip install ricci
+```sh
+ricci check examples/softmax.ri
+ricci run examples/softmax.ri
+ricci build --emit=tac examples/softmax.ri
+ricci build examples/softmax.ri -o softmax.ptx
 ricci doctor
 ```
 
-`ricci doctor` finds the NVIDIA driver and lists your GPUs. It reports which PTX versions the driver accepts, then JIT-compiles and runs a small PTX kernel to check that your machine can run Ricci's output. It needs only the NVIDIA driver, not the CUDA toolkit. On machines without an NVIDIA GPU it says so; Ricci will use a CPU reference backend there.
-
-The lexer, parser, shape checker, autodiff and PTX code generator are in progress at [github.com/bsowlx/ricci](https://github.com/bsowlx/ricci).
+`run` uses the NumPy reference backend. `build` emits tokens, parse trees, the AST, symbols,
+Tensor IR, Kernel IR, or NVIDIA PTX. Diagnostics go to standard error. Set `NO_COLOR` to
+disable terminal colour.

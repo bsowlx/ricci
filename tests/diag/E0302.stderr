@@ -1,0 +1,8 @@
+1. error[E0302]: duplicate declaration of `x`
+ --> E0302.ri:3:5
+  |
+3 |     let x = 2;
+  |     ^~~~~~~~~~
+  = note: each scope permits one declaration per name
+help: rename or remove the duplicate
+1 error

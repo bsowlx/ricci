@@ -77,7 +77,10 @@ def specialisation_name(fn: ast.Fn, dims: Mapping[str, int]) -> str:
 class Lowerer:
     """Lowers the tensor functions of one program, one copy per set of dimensions."""
 
-    def __init__(self, program: ast.Program) -> None:
+    def __init__(
+        self, program: ast.Program, specialisations: Mapping[int, dict[str, Dim]] | None = None
+    ) -> None:
+        self.specialisations = specialisations
         self.program = program
         self.consts = {i.name: i for i in program.items if isinstance(i, ast.Const)}
         self.structs = {i.name: i for i in program.items if isinstance(i, ast.Struct)}
@@ -139,15 +142,22 @@ class Lowerer:
         return self._expr(b, fn.body.tail, frame)
 
     def _inline(
-        self, b: Builder, fn: ast.Fn, args: list[Bound], span: Span, frame: _Frame
+        self,
+        b: Builder,
+        fn: ast.Fn,
+        args: list[Bound],
+        span: Span,
+        frame: _Frame,
+        dims: dict[str, int] | None = None,
     ) -> Bound:
         if fn.name in frame.stack:
             raise LowerError(f"`{fn.name}` calls itself, so it can never finish", span)
         if len(args) != len(fn.params):
             raise LowerError(f"`{fn.name}` takes {len(fn.params)} arguments", span)
-        dims: dict[str, int] = {}
-        for p, a in zip(fn.params, args, strict=True):
-            self._solve(p.type, a, set(fn.dims), dims)
+        if dims is None:
+            dims = {}
+            for p, a in zip(fn.params, args, strict=True):
+                self._solve(p.type, a, set(fn.dims), dims)
         for d in fn.dims:
             if d not in dims:
                 raise LowerError(f"cannot work out `{d}` for `{fn.name}`", span)
@@ -201,7 +211,7 @@ class Lowerer:
                 a, c = self._tensor(b, left, frame), self._tensor(b, right, frame)
                 return b.binary(BINARY[op], a, c)
             case ast.Call(ast.Name(name), args):
-                return self._call(b, name, args, e.span, frame)
+                return self._call(b, name, args, e, frame)
             case ast.Field(target, name):
                 value = self._expr(b, target, frame)
                 if isinstance(value, Value) and name == "T":
@@ -253,17 +263,33 @@ class Lowerer:
     # -- calls ----------------------------------------------------------------------
 
     def _call(
-        self, b: Builder, name: str, args: tuple[ast.Arg, ...], span: Span, frame: _Frame
+        self, b: Builder, name: str, args: tuple[ast.Arg, ...], call: ast.Call, frame: _Frame
     ) -> Bound:
+        span = call.span
         if name in self.functions:
-            values = [self._expr(b, a.value, frame) for a in args]
-            return self._inline(b, self.functions[name], values, span, frame)
+            fn = self.functions[name]
+            if self.specialisations is None:
+                values = [self._expr(b, a.value, frame) for a in args]
+                return self._inline(b, fn, values, span, frame)
+            ordered = {
+                arg.name or fn.params[i].name: self._expr(b, arg.value, frame)
+                for i, arg in enumerate(args)
+            }
+            outer = {n: Dim(v) for n, v in frame.dims.items()}
+            dims = {
+                n: d.substitute(outer).offset for n, d in self.specialisations[id(call)].items()
+            }
+            return self._inline(b, fn, [ordered[p.name] for p in fn.params], span, frame, dims)
         if name in HOST_ONLY:
             raise LowerError(f"`{name}` can only be called from a host function", span)
         if name in self.externs:
             raise LowerError(f"extern `{name}` cannot be called from a tensor function", span)
-        positional = [a.value for a in args if a.name is None]
-        named = {a.name: a.value for a in args if a.name is not None}
+        params = ("y", "k") if name == "one_hot" else ("d1", "d2") if name == "zeros" else ("x",)
+        named = {
+            a.name or (params[i] if i < len(params) else str(i)): a.value
+            for i, a in enumerate(args)
+        }
+        positional = [named[k] for k in params if k in named]
 
         def tensor(i: int = 0) -> Value:
             if i >= len(positional):

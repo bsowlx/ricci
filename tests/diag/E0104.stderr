@@ -1,0 +1,26 @@
+1. error[E0104]: malformed number
+ --> bad.ri:1:1
+  |
+1 | 1e 3abc 1.2.3 3_4 4E+; 5..6
+  | ^~
+2. error[E0104]: malformed number
+ --> bad.ri:1:4
+  |
+1 | 1e 3abc 1.2.3 3_4 4E+; 5..6
+  |    ^~~~
+3. error[E0104]: malformed number
+ --> bad.ri:1:9
+  |
+1 | 1e 3abc 1.2.3 3_4 4E+; 5..6
+  |         ^~~~~
+4. error[E0104]: malformed number
+ --> bad.ri:1:15
+  |
+1 | 1e 3abc 1.2.3 3_4 4E+; 5..6
+  |               ^~~
+5. error[E0104]: malformed number
+ --> bad.ri:1:19
+  |
+1 | 1e 3abc 1.2.3 3_4 4E+; 5..6
+  |                   ^~~
+5 errors

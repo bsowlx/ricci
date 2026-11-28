@@ -1,0 +1,21 @@
+1. error[E0201]: expected expression, found ';'
+ --> four.ri:2:13
+  |
+2 |     let x = ;
+  |             ^
+2. error[E0203]: expected dimension
+ --> four.ri:3:18
+  |
+3 |     let y: f32[2,] = 0;
+  |                  ^
+3. error[E0204]: invalid assignment target
+ --> four.ri:4:5
+  |
+4 |     3 = x;
+  |     ^
+4. error[E0205]: expected 'wrt' after gradient call
+ --> four.ri:5:17
+  |
+5 |     grad loss(x);
+  |                 ^
+4 errors

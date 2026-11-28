@@ -409,23 +409,28 @@ Every phase catches its own errors. Each code gets one golden test in `tests/dia
 | Runtime | R02 | No GPU available | a notice, then the NumPy backend runs instead |
 | Runtime | R03 | A data file does not match its declared shape | `load_mnist_images(path, 60000)` on the test set |
 
-Errors are printed in rustc style:
+Diagnostics go to standard error in source order. Errors are numbered and followed by a total.
+Interactive terminals use colour unless `NO_COLOR` is set. An R02 notice announces the NumPy
+fallback and does not count as an error.
 
 ```
-error[E0403]: matmul inner dimensions differ: 784 vs 10
+1. error[E0403]: matmul inner dimensions differ: 784 vs 10
  --> bad.ri:2:13
   |
 2 |     let h = x @ w;
-  |             ^^^^^ f32[B, 784] @ f32[10, 784]
-  = rule: f32[m, k] @ f32[k, n] -> f32[m, n]
-help: w.T has type f32[784, 10], which fits here
+  |             ^~~~~ f32[B, 784] @ f32[10, 784]
+  = note: f32[m, k] @ f32[k, n] -> f32[m, n]
+help: transpose the right operand with .T
+1 error
 ```
 
 ---
 
 ## 7. Compiler stages
 
-`ricci build --emit <stage> file.ri` prints any stage:
+`ricci build --emit <stage> file.ri` writes the selected stage to standard output. PTX is
+the default. Use `-o FILE` to write an artifact after a successful build. The TAC, kernel
+and PTX stages emit concrete tensor-function specialisations.
 
 | Stage | `--emit` | Output |
 |---|---|---|
@@ -441,7 +446,9 @@ help: w.T has type f32[784, 10], which fits here
 The Python entry point `ricci.checker.check(program, diagnostics)` returns the resolved symbols,
 types keyed by AST node identity, and per-call dimension substitutions. Inside a generic caller,
 a substitution can be a linear expression in the caller's dimensions.
-`ricci run file.ri` compiles and runs `main`.
+`ricci run file.ri` checks the program and executes a parameterless `main` on the NumPy
+reference backend. GPU execution, external function implementations and gradient execution
+depend on their respective backends.
 `ricci doctor` checks the GPU.
 
 Example programs: [examples/mlp.ri](examples/mlp.ri) and [examples/softmax.ri](examples/softmax.ri).

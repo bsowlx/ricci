@@ -1,0 +1,15 @@
+1. error[E0304]: expected dimension, found param `x`
+ --> E0304.ri:1:24
+  |
+1 | fn f<N>(x: i32, y: f32[x]) {
+  |                        ^
+  = note: dimension parameters and run-time values have different roles
+help: use a dimension parameter or an integer constant in a shape
+2. error[E0304]: expected value, found dimension `N`
+ --> E0304.ri:2:11
+  |
+2 |     print(N);
+  |           ^
+  = note: dimension parameters and run-time values have different roles
+help: use a dimension parameter or an integer constant in a shape
+2 errors
