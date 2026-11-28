@@ -1,0 +1,5 @@
+bad.ri:1:1+2 E0104 malformed number
+bad.ri:1:4+4 E0104 malformed number
+bad.ri:1:9+5 E0104 malformed number
+bad.ri:1:15+3 E0104 malformed number
+bad.ri:1:19+3 E0104 malformed number
