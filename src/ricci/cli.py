@@ -6,9 +6,11 @@ import argparse
 import sys
 from pathlib import Path
 
-from ricci import __version__
+from ricci import __version__, ast
+from ricci.build_ast import build_ast
 from ricci.diagnostics import Diagnostics
 from ricci.lexer import lex
+from ricci.parser import format_tree, parse
 from ricci.span import Source
 
 
@@ -20,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"ricci {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="<command>")
     build = commands.add_parser("build", help="emit a compiler stage")
-    build.add_argument("--emit", choices=["tokens"], required=True)
+    build.add_argument("--emit", choices=["tokens", "parse-tree", "ast"], required=True)
     build.add_argument("file", type=Path)
     commands.add_parser(
         "doctor",
@@ -36,10 +38,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f"cannot read {path}: {exc}", file=sys.stderr)
             return 1
         diagnostics = Diagnostics()
-        for token in lex(source, diagnostics):
-            print(f"{token.span}+{token.span.length} {token.kind} {token.text!r}")
-        for error in diagnostics:
-            print(f"{error.span}+{error.span.length} {error.code} {error.message}", file=sys.stderr)
+        tokens = lex(source, diagnostics)
+        if args.emit == "tokens":
+            for token in tokens:
+                print(f"{token.span}+{token.span.length} {token.kind} {token.text!r}")
+        else:
+            tree = parse(tokens, diagnostics)
+            if args.emit == "parse-tree":
+                print(format_tree(tree))
+            elif not diagnostics:
+                print(ast.sexpr(build_ast(tree)))
+        for number, error in enumerate(diagnostics.sorted(), 1):
+            prefix = f"{number}. " if args.emit != "tokens" else ""
+            print(
+                f"{prefix}{error.span}+{error.span.length} {error.code} {error.message}",
+                file=sys.stderr,
+            )
         return int(bool(diagnostics))
     if args.command == "doctor":
         from ricci.doctor import run

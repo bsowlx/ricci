@@ -1,0 +1,12 @@
+const size: i32 = 2;
+struct Pair { left: f32, right: f32, }
+extern fn read<N>(x: f32[2 * (N + 1) - 1],) -> Pair;
+fn visit<N>(x: f32[N, size], p: Pair) {
+    let mut i: i32 = 0;
+    if (Pair { left: 1.0, right: 2.0 }).left > 0.0 {
+        p.left = -x[i, i .. i + 1].T as f32;
+    } else if !false && true || false { return; } else { print("end"); }
+    while i < size { i = i + 1; }
+    for j in 0 .. size { read(x,); }
+    return grad read(x) wrt p.left;
+}

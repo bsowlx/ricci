@@ -1,0 +1,7 @@
+fn broken() {
+    let x = ;
+    let y: f32[2,] = 0;
+    3 = x;
+    grad loss(x);
+    let ok = 1;
+}
