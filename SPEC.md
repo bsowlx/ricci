@@ -26,21 +26,48 @@ Contents:
 
 The lexer is built from the table below. At each position it tries the patterns **in table order**
 and takes the first one that matches (all patterns are written so that this gives the longest
-token). Patterns marked *skip* produce no token.
+token). The lexer compiles these rules from `RULES` in `src/ricci/lexer.py`.
+Patterns marked *skip* produce no token.
 
 | # | Token | Regular expression | Notes |
 |---|---|---|---|
 | 1 | *whitespace* | `[ \t\r\n]+` | skip |
-| 2 | *line comment* | `//[^\n]*` | skip |
+| 2 | *line comment* | `//[^\r\n]*` | skip |
 | 3 | *block comment* | `/\*` | skip; see below |
-| 4 | `FLOAT` | `[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?\|[0-9]+[eE][+-]?[0-9]+` | `0.05`, `1e-3`, `2.5E4` |
+| 4 | `FLOAT` | `[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?\|[0-9]+[eE][+-]?[0-9]+` | `0.05`, `1e-3`, `2.5E4` |
 | 5 | `INT` | `[0-9]+` | `784`, `0` |
-| 6 | `STRING` | `"[^"\n]*"` | file paths only; no escapes |
+| 6 | `STRING` | `"[^"\r\n]*"` | file paths only; no escapes |
 | 7 | `IDENT` | `[A-Za-z_][A-Za-z0-9_]*` | keywords are looked up after matching |
-| 8 | operators, 2 chars | `->` `\.\.` `==` `!=` `<=` `>=` `&&` `\|\|` | tried before the 1-char ones |
-| 9 | operators, 1 char | `[-+*/%@=<>!.,:;()\[\]{}]` | |
+| 8 | `ARROW` | `->` | |
+| 9 | `DOTDOT` | `\.\.` | |
+| 10 | `EQEQ` | `==` | |
+| 11 | `NE` | `!=` | |
+| 12 | `LE` | `<=` | |
+| 13 | `GE` | `>=` | |
+| 14 | `AND` | `&&` | |
+| 15 | `OR` | `[\|][\|]` | |
+| 16 | `MINUS` | `-` | |
+| 17 | `PLUS` | `\+` | |
+| 18 | `STAR` | `\*` | |
+| 19 | `SLASH` | `/` | |
+| 20 | `PERCENT` | `%` | |
+| 21 | `AT` | `@` | |
+| 22 | `EQ` | `=` | |
+| 23 | `LT` | `<` | |
+| 24 | `GT` | `>` | |
+| 25 | `BANG` | `!` | |
+| 26 | `DOT` | `\.` | |
+| 27 | `COMMA` | `,` | |
+| 28 | `COLON` | `:` | |
+| 29 | `SEMI` | `;` | |
+| 30 | `LPAREN` | `\(` | |
+| 31 | `RPAREN` | `\)` | |
+| 32 | `LBRACKET` | `\[` | |
+| 33 | `RBRACKET` | `\]` | |
+| 34 | `LBRACE` | `\{` | |
+| 35 | `RBRACE` | `\}` | |
 
-**Keywords.** An `IDENT` whose text is one of these becomes that keyword's token instead:
+**Keywords.** An `IDENT` whose text is one of these takes the uppercase keyword name as its token kind:
 
 ```
 const struct fn extern let mut if else for in while return grad wrt as
@@ -54,7 +81,10 @@ language (matching them needs a counter), so this is the one token the lexer han
 **Ranges and floats.** `0..5` lexes as `INT DOTDOT INT`, because `FLOAT` needs a digit after the
 dot.
 
-**Every token carries a span**: file, line, column (both 1-based) and length.
+**Every token carries a span**: file, line, column (both 1-based) and length in characters.
+CRLF, CR and LF each start a new line.
+The final `EOF` token has length zero. `ricci build --emit=tokens file.ri` prints one line per
+token as `file:line:column+length KIND repr(text)` and writes diagnostics to standard error.
 
 **Lexer errors.** After an error the lexer records it, skips ahead and keeps going, so one run reports
 every bad character in the file.
