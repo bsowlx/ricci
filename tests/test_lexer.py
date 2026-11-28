@@ -55,7 +55,7 @@ def test_error_golden(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    Path("bad.ri").write_text(source)
+    Path("bad.ri").write_text(source, encoding="utf-8", newline="\n")
     assert main(["build", "--emit=tokens", "bad.ri"]) == 1
     out = capsys.readouterr()
     assert out.err == (TESTS / "diag" / f"{code}.txt").read_text()
