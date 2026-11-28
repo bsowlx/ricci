@@ -1,2 +1,0 @@
-1. E0304.ri:1:24+1 E0304 expected dimension, found param `x`
-2. E0304.ri:2:11+1 E0304 expected value, found dimension `N`

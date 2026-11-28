@@ -1,0 +1,6 @@
+1. error[R03]: MNIST data does not match the declared shape for 2 samples
+ --> bad.ri:1:13
+  |
+1 | fn main() { load_mnist_labels("labels.idx", 2); }
+  |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+1 error

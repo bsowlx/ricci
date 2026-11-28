@@ -1,0 +1,6 @@
+1. error[E0103]: unterminated block comment
+ --> bad.ri:1:4
+  |
+1 | ok /* outer
+  |    ^~~~~~~~
+1 error

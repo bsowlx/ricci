@@ -1,0 +1,5 @@
+notice[R02]: no GPU available; using the NumPy reference backend
+ --> bad.ri:1:1
+  |
+1 | fn main() { print(1); }
+  | ^~~~~~~~~~~~~~~~~~~~~~~

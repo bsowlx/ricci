@@ -39,19 +39,19 @@ class Checked:
     specialisations: dict[int, dict[str, Dim]] = field(default_factory=dict[int, dict[str, Dim]])
 
 
-def _calls(node: object) -> Iterator[ast.Call]:
-    if isinstance(node, ast.Call):
+def calls(node: object) -> Iterator[ast.Call | ast.Grad]:
+    if isinstance(node, (ast.Call, ast.Grad)):
         yield node
     if isinstance(node, tuple):
         for child in cast(tuple[object, ...], node):
-            yield from _calls(child)
+            yield from calls(child)
     elif is_dataclass(node) and not isinstance(node, type):
         for f in fields(node):
             if f.name != "span":
-                yield from _calls(getattr(node, f.name))
+                yield from calls(getattr(node, f.name))
 
 
-def _tensor_functions(symbols: Symbols) -> set[str]:
+def tensor_functions(symbols: Symbols) -> set[str]:
     # A tensor function may only call other tensor functions and tensor built-ins.
     deps: dict[str, set[str]] = {}
     for f in symbols.program.items:
@@ -60,8 +60,8 @@ def _tensor_functions(symbols: Symbols) -> set[str]:
         if any(not isinstance(s, ast.Let) or s.mutable for s in f.body.stmts):
             continue
         callees: set[str] = set()
-        for call in _calls(f.body):
-            fn = symbols.bindings.get(id(call.func))
+        for call in calls(f.body):
+            fn = symbols.bindings.get(id(call.func if isinstance(call, ast.Call) else call))
             if fn and (
                 fn.kind != "Builtin"
                 or fn.name in {"print", "randn", "load_mnist_images", "load_mnist_labels"}
@@ -93,7 +93,7 @@ class _Checker:
             for s in result.symbols.declarations
             if isinstance(s.declaration, ast.Struct) and s.kind == "Struct"
         }
-        self.tensor_functions = _tensor_functions(result.symbols)
+        self.tensor_functions = tensor_functions(result.symbols)
         self.active_constants: set[int] = set()
 
     def error(self, code: str, message: str, span: Span, *, help: str | None = None) -> Type:

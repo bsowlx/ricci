@@ -37,7 +37,7 @@ def test_semantic_catalogue(
     assert main(["check", "catalogue.ri"]) == 1
     output = capsys.readouterr()
     assert output.out == ""
-    assert output.err == (TESTS / "diag/semantic-catalogue.txt").read_text()
+    assert output.err == (TESTS / "diag/semantic-catalogue.stderr").read_text()
 
 
 def test_fresh_specialisations_and_normal_forms() -> None:

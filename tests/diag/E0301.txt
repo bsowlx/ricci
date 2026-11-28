@@ -1,2 +1,0 @@
-1. E0301.ri:2:13+7 E0301 cannot find `missing` in this scope
-2. E0301.ri:4:11+1 E0301 cannot find `i` in this scope

@@ -70,6 +70,19 @@ def binary(op: ArithOp, x: Pattern = "full", y: Pattern = "full") -> Kernel:
     return b.build()
 
 
+def one_hot() -> Kernel:
+    """Expand one integer label per row into a dense f32 indicator matrix."""
+    b = Builder("one_hot_i32_f32")
+    labels, out = b.buffer("labels", "i32"), b.buffer("out")
+    n, depth = b.scalar("n"), b.scalar("depth")
+    with grid_stride(b, n) as i:
+        row, col = b.binary("div", i, depth), b.binary("rem", i, depth)
+        b.store(out, i, b.const(0.0))
+        with b.when(b.binary("eq", b.load(labels, row), col)):
+            b.store(out, i, b.const(1.0))
+    return b.build()
+
+
 def _source(b: Builder, name: str, pattern: Pattern) -> Buffer | Value:
     return b.scalar(name, "f32") if pattern == "scalar" else b.buffer(name)
 

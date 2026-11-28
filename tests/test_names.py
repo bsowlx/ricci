@@ -36,7 +36,7 @@ def test_error_golden(
     assert main(["build", "--emit=symbols", f"{code}.ri"]) == 1
     out = capsys.readouterr()
     assert not out.out
-    assert out.err == (TESTS / "diag" / f"{code}.txt").read_text()
+    assert out.err == (TESTS / "diag" / f"{code}.stderr").read_text()
 
 
 def test_symbols_snapshot(capsys: pytest.CaptureFixture[str]) -> None:

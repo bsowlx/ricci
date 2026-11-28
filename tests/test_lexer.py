@@ -58,7 +58,7 @@ def test_error_golden(
     Path("bad.ri").write_text(source, encoding="utf-8", newline="\n")
     assert main(["build", "--emit=tokens", "bad.ri"]) == 1
     out = capsys.readouterr()
-    assert out.err == (TESTS / "diag" / f"{code}.txt").read_text()
+    assert out.err == (TESTS / "diag" / f"{code}.stderr").read_text()
     assert [line.split(" ", 2)[2] for line in out.out.splitlines()] == [
         repr(text) for text in [*survivors, ""]
     ]
