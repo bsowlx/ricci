@@ -1,0 +1,4 @@
+fn main() {
+    let xs = load_mnist_images("data/train, 100);
+    print("done);
+}

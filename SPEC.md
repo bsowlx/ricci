@@ -95,6 +95,7 @@ every bad character in the file.
 | E0102 | `"` with no closing `"` on the same line | Skip to the end of the line |
 | E0103 | `/*` with no matching `*/` | Stop at end of file |
 | E0104 | A number directly followed by a letter, `_`, or `.digit`: `1e`, `3abc`, `1.2.3` | Skip the rest of the malformed number |
+| E0105 | The file has no tokens: empty, or only comments | None |
 
 ---
 
@@ -384,6 +385,7 @@ Every phase catches its own errors. Each code gets one golden test in `tests/dia
 | Lexer | E0102 | Unterminated string | `load_mnist_images("data/train);` |
 | Lexer | E0103 | Unterminated block comment | `/* never closed` |
 | Lexer | E0104 | Malformed number | `1.2.3`, `1e` |
+| Lexer | E0105 | The file has no code | an empty file |
 | Parser | E0201 | Expected one token, found another | `let x = ;` |
 | Parser | E0202 | Unclosed `(`, `[` or `{` | `relu(x @ w` |
 | Parser | E0203 | Malformed tensor type | `f32[784,]` |
@@ -406,35 +408,28 @@ Every phase catches its own errors. Each code gets one golden test in `tests/dia
 | Runtime | R02 | No GPU available | a notice, then the NumPy backend runs instead |
 | Runtime | R03 | A data file does not match its declared shape | `load_mnist_images(path, 60000)` on the test set |
 
-Errors are printed in rustc style:
+Each error is printed on one line, in source order:
 
 ```
-error[E0403]: matmul inner dimensions differ: 784 vs 10
- --> bad.ri:2:13
-  |
-2 |     let h = x @ w;
-  |             ^^^^^ f32[B, 784] @ f32[10, 784]
-  = rule: f32[m, k] @ f32[k, n] -> f32[m, n]
-help: w.T has type f32[784, 10], which fits here
+bad.ri:2:13: error[E0403]: matmul inner dimensions differ: 784 vs 10
 ```
+
+[docs/errors.md](docs/errors.md) lists the codes the compiler reports today.
 
 ---
 
 ## 7. Compiler stages
 
-`ricci build --emit <stage> file.ri` prints any stage:
+`./run.sh --phase <phase> file.ri` runs every phase up to `<phase>` and prints its output:
 
-| Stage | `--emit` | Output |
-|---|---|---|
-| Lexer | `tokens` | one token per line with its position |
-| Parser | `parse-tree` | the concrete tree, every token included |
-| AST | `ast` | the abstract tree as S-expressions, punctuation dropped |
-| Semantic analysis | `symbols` | the symbol table: each name with its kind, type and scope |
-| Tensor IR | `tac` | three-address code, such as `t3 = matmul t1, t2` |
-| Kernel IR | `kernels` | the GPU kernels, as loops over threads |
-| Backend | `ptx` | NVIDIA PTX (`.version 7.8`, `.target sm_89`) |
+| Phase | Output |
+|---|---|
+| `lex` | one token per line: line:column, kind, text |
+| `parse` | the syntax tree, one node per line, indented by depth |
+| `sema` | every declaration with its checked type |
+| `ir` | three-address code, such as `t3 = matmul t1, t2 : f32[64, 10]` |
 
-`ricci check file.ri` stops after semantic analysis. `ricci run file.ri` compiles and runs `main`.
-`ricci doctor` checks the GPU.
+The exit code is 0 for a valid program, 2 for a program with errors (printed to stderr), and 1 only
+if the compiler itself fails. `ricci doctor` checks the GPU.
 
 Example programs: [examples/mlp.ri](examples/mlp.ri) and [examples/softmax.ri](examples/softmax.ri).

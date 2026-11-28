@@ -13,10 +13,9 @@ def test_collects_in_order_and_sorts_by_position() -> None:
     assert len(diags) == 2
 
 
-def test_phase() -> None:
-    span = Span("a.ri", 1, 1, 1)
-    assert Diagnostic("E0101", "unknown character", span).phase == "lexer"
-    assert Diagnostic("R01", "slice out of bounds", span).phase == "runtime"
+def test_one_line_format() -> None:
+    d = Diagnostic("E0101", "unknown character '$'", Span("bad.ri", 7, 13, 1))
+    assert str(d) == "bad.ri:7:13: error[E0101]: unknown character '$'"
 
 
 def test_rejects_unknown_codes() -> None:

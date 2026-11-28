@@ -1,50 +1,66 @@
-"""Command-line entry point: `ricci <command>`."""
+"""Command-line entry point: `ricci --phase <phase> FILE`, also run by `run.sh`.
+
+Exit codes: 0 when the program is valid, 2 when it has errors, 1 when the compiler itself fails.
+"""
 
 from __future__ import annotations
 
 import argparse
+import io
 import sys
 from pathlib import Path
 
 from ricci import __version__
 from ricci.diagnostics import Diagnostics
-from ricci.lexer import lex
+from ricci.lexer import format_tokens, lex
 from ricci.span import Source
+
+PHASES = ("lex",)
+OK, INVALID, CRASH = 0, 2, 1
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="ricci",
-        description="Ricci: a shape-typed tensor language that compiles to NVIDIA PTX.",
-    )
-    parser.add_argument("--version", action="version", version=f"ricci {__version__}")
-    commands = parser.add_subparsers(dest="command", metavar="<command>")
-    build = commands.add_parser("build", help="emit a compiler stage")
-    build.add_argument("--emit", choices=["tokens"], required=True)
-    build.add_argument("file", type=Path)
-    commands.add_parser(
-        "doctor",
-        help="check the NVIDIA driver and GPU, then run a PTX smoke test",
-    )
-
-    args = parser.parse_args(argv)
-    if args.command == "build":
-        path: Path = args.file
-        try:
-            source = Source(str(path), path.read_bytes().decode("utf-8"))
-        except (OSError, UnicodeError) as exc:
-            print(f"cannot read {path}: {exc}", file=sys.stderr)
-            return 1
-        diagnostics = Diagnostics()
-        for token in lex(source, diagnostics):
-            print(f"{token.span}+{token.span.length} {token.kind} {token.text!r}")
-        for error in diagnostics:
-            print(f"{error.span}+{error.span.length} {error.code} {error.message}", file=sys.stderr)
-        return int(bool(diagnostics))
-    if args.command == "doctor":
+    argv = sys.argv[1:] if argv is None else argv
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    if argv[:1] == ["doctor"]:
         from ricci.doctor import run
 
         return run()
 
-    parser.print_help()
-    return 0
+    parser = argparse.ArgumentParser(
+        prog="ricci",
+        description="Ricci: a shape-typed tensor language that compiles to NVIDIA PTX.",
+        epilog="`ricci doctor` checks the NVIDIA driver and GPU.",
+    )
+    parser.add_argument("--version", action="version", version=f"ricci {__version__}")
+    parser.add_argument("--phase", choices=PHASES, required=True, help="the last phase to run")
+    parser.add_argument("file", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        return compile_file(args.phase, args.file)
+    except Exception as exc:  # a bug in the compiler, never in the program
+        print(f"ricci: internal error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return CRASH
+
+
+def compile_file(phase: str, path: Path) -> int:
+    """Run every phase up to `phase` and print its output, or the errors that stopped it."""
+    try:
+        text = path.read_bytes().decode("utf-8", errors="replace")
+    except OSError as exc:
+        print(f"{path}: error: cannot read the file: {exc.strerror}", file=sys.stderr)
+        return INVALID
+    diagnostics = Diagnostics()
+    tokens = lex(Source(str(path), text), diagnostics)
+    if diagnostics:
+        return report(diagnostics)
+    print(format_tokens(tokens))
+    return OK
+
+
+def report(diagnostics: Diagnostics) -> int:
+    for d in diagnostics.sorted():
+        print(d, file=sys.stderr)
+    return INVALID

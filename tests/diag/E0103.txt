@@ -1,1 +1,1 @@
-bad.ri:1:4+21 E0103 unterminated block comment
+E0103.ri:2:16: error[E0103]: unterminated block comment
