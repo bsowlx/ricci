@@ -1,0 +1,1 @@
+E0401.ri:2:13: error[E0401]: incompatible operands for `+`: i32 and f32

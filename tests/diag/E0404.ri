@@ -1,0 +1,3 @@
+fn project<N>(x: f32[N, 3]) -> f32[3, 2] {
+    x.T @ zeros(4, 2)
+}

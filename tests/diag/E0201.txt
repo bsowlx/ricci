@@ -1,0 +1,2 @@
+E0201.ri:2:13: error[E0201]: expected expression, found ';'
+E0201.ri:3:17: error[E0201]: expected expression, found ';'

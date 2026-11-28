@@ -1,0 +1,3 @@
+fn main() {
+    let y: f32[2,] = zeros(2);
+}

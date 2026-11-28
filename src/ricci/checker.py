@@ -9,7 +9,7 @@ from typing import cast
 
 from ricci import ast
 from ricci.diagnostics import Diagnostics
-from ricci.names import Symbol, Symbols, resolve
+from ricci.names import INFERRED, Symbol, Symbols, resolve
 from ricci.shapes import Dim, linear, unify
 from ricci.span import Span
 
@@ -74,11 +74,38 @@ def tensor_functions(symbols: Symbols) -> set[str]:
     return candidates
 
 
+def _recursive(symbols: Symbols, tensors: set[str]) -> Iterator[ast.Fn]:
+    """Tensor functions that reach themselves through calls. Inlining them would never end."""
+    fns = {f.name: f for f in symbols.program.items if isinstance(f, ast.Fn) and f.name in tensors}
+    callees: dict[str, set[str]] = {name: set() for name in fns}
+    for name, f in fns.items():
+        for call in calls(f.body):
+            s = symbols.bindings.get(id(call.func if isinstance(call, ast.Call) else call))
+            if s and s.kind == "Fn" and s.name in fns:
+                callees[name].add(s.name)
+    for name, f in fns.items():
+        seen: set[str] = set()
+        todo = list(callees[name])
+        while todo and name not in seen:
+            callee = todo.pop()
+            if callee not in seen:
+                seen.add(callee)
+                todo.extend(callees[callee])
+        if name in seen:
+            yield f
+
+
 def check(program: ast.Program, diagnostics: Diagnostics) -> Checked:
     result = Checked(resolve(program, diagnostics))
     checker = _Checker(result, diagnostics)
     for item in program.items:
         checker.item(item)
+    for fn in _recursive(result.symbols, checker.tensor_functions):
+        diagnostics.error("E0408", f"`{fn.name}` calls itself, so it can never finish", fn.span)
+    for symbol in result.symbols.declarations:
+        let = symbol.declaration
+        if symbol.type == INFERRED and isinstance(let, ast.Let) and id(let.value) in result.types:
+            symbol.type = str(result.types[id(let.value)])
     return result
 
 
@@ -96,8 +123,8 @@ class _Checker:
         self.tensor_functions = tensor_functions(result.symbols)
         self.active_constants: set[int] = set()
 
-    def error(self, code: str, message: str, span: Span, *, help: str | None = None) -> Type:
-        self.diags.error(code, message, span, help=help)
+    def error(self, code: str, message: str, span: Span) -> Type:
+        self.diags.error(code, message, span)
         return ERROR
 
     def expect(self, got: Type, want: Type, span: Span, code: str = "E0401") -> Type:
@@ -399,12 +426,7 @@ class _Checker:
             k, j = a.shape[1], b.shape[0]
             if k != j:
                 code = "E0404" if (k - j).terms else "E0403"
-                return self.error(
-                    code,
-                    f"matmul inner dimensions differ: {k} vs {j}",
-                    span,
-                    help="transpose the right operand with .T" if k == b.shape[1] else None,
-                )
+                return self.error(code, f"matmul inner dimensions differ: {k} vs {j}", span)
             return Type("f32", (a.shape[0], b.shape[1]))
         if op in {"&&", "||"}:
             if a == b == BOOL:

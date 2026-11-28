@@ -1,0 +1,3 @@
+fn main() {
+    let ys = load_mnist_labels("R02.idx", 2);
+}

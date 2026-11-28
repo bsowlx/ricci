@@ -1,0 +1,1 @@
+E0403.ri:2:13: error[E0403]: matmul inner dimensions differ: 784 vs 10

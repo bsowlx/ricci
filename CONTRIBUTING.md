@@ -41,5 +41,5 @@ Every PR needs one approval and green CI. A new error code lands with its catalo
 - Python 3.10+, fully typed; `pyright --strict` and `ruff` are the style guide.
 - AST and IR nodes are frozen dataclasses.
 - No `print` outside the CLI: library code returns values or reports diagnostics.
-- Error messages follow rustc: lowercase, no full stop, both sides of a mismatch named.
+- Error messages: lowercase, no full stop, both sides of a mismatch named.
 - `src/ricci/lexer.py` is tested in `tests/test_lexer.py`.

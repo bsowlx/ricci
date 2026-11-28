@@ -1,0 +1,6 @@
+fn double(x: f32[3]) -> f32[3] { x * 2.0 }
+
+fn main() {
+    let x = zeros(3);
+    let g = grad double(x) wrt x;
+}

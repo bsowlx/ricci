@@ -1,0 +1,5 @@
+fn main() {
+    let x = zeros(4);
+    let i = 3;
+    print(x[i .. i + 2]);
+}

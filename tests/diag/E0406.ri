@@ -1,0 +1,5 @@
+fn scale(x: f32[3], k: f32) -> f32[3] { x * k }
+
+fn main() {
+    let y = scale(zeros(3));
+}

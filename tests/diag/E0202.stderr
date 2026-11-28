@@ -1,6 +1,0 @@
-1. error[E0202]: unclosed '('
- --> unclosed.ri:2:17
-  |
-2 |     let x = relu(a @ b;
-  |                 ^
-1 error

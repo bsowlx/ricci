@@ -83,8 +83,8 @@ dot.
 
 **Every token carries a span**: file, line, column (both 1-based) and length in characters.
 CRLF, CR and LF each start a new line.
-The final `EOF` token has length zero. `ricci build --emit=tokens file.ri` prints one line per
-token as `file:line:column+length KIND repr(text)` and writes diagnostics to standard error.
+The final `EOF` token has length zero. `./run.sh --phase lex file.ri` prints one line per
+token: `line:column`, kind and text.
 
 **Lexer errors.** After an error the lexer records it, skips ahead and keeps going, so one run reports
 every bad character in the file.
@@ -95,6 +95,7 @@ every bad character in the file.
 | E0102 | `"` with no closing `"` on the same line | Skip to the end of the line |
 | E0103 | `/*` with no matching `*/` | Stop at end of file |
 | E0104 | A number directly followed by a letter, `_`, or `.digit`: `1e`, `3abc`, `1.2.3` | Skip the rest of the malformed number |
+| E0105 | The file has no tokens: empty, or only comments | None |
 
 ---
 
@@ -224,10 +225,11 @@ So `x @ w + b` is `(x @ w) + b`, and `-x as f32` is `-(x as f32)`.
 | E0203 | Malformed tensor type: `f32[784,]`, `f32[2, 3, 4]` |
 | E0204 | Invalid assignment target: `3 = x;` |
 | E0205 | `grad` without `wrt`: `grad loss(p, x, y)` |
+| E0206 | Nesting too deep for the compiler, such as 600 nested parentheses |
 
 **Panic-mode recovery.** On a syntax error the parser records it, then skips tokens until a
 synchronising token: `;` or `}` (consumed), or `fn`, `let`, `struct`, `const` (not consumed). It
-then resumes at the next statement or item. One run reports every syntax error, numbered. If
+then resumes at the next statement or item. One run reports every syntax error. If
 lexing or parsing produced any error, the compiler stops before semantic analysis.
 
 ---
@@ -278,8 +280,8 @@ From outermost to innermost:
 An inner scope may shadow an outer one. Two declarations with the same name in **one** scope are
 E0302. A value used where a dimension is expected, or a dimension used as a value, is E0304.
 
-`ricci build --emit=symbols file.ri` lists declarations with their name, kind,
-type and scope. A computed type that needs the type and shape pass is printed as `<inferred>`.
+`./run.sh --phase sema file.ri` lists declarations with their name, kind, type and scope. The
+type of a `let` is the one the checker inferred, such as `f32[B, 128]`.
 
 ### Mutability
 
@@ -295,6 +297,9 @@ GPU kernels.
 Every other function, including `main`, is a **host function**, run by the interpreter. Host
 functions call tensor functions, and each call with new concrete shapes triggers one compilation
 (see specialisation below). `grad` can only differentiate tensor functions.
+
+A tensor function may not call itself, directly or through other tensor functions (E0408):
+its calls are inlined, so the inlining would never end.
 
 ### Shapes
 
@@ -367,7 +372,7 @@ tensor of rank 0. Named arguments are written `axis: 1`.
 | `one_hot(y, k)` | `i32[n] -> F[n, k]` | `k` must be a dimension |
 | `zeros(d1[, d2])` | `-> F[d1, d2]` | arguments are dimensions |
 | `randn(d1[, d2])` | `-> F[d1, d2]` | normal(0, 1); seeded, so runs are repeatable |
-| `load_mnist_images(path, n)` | `-> F[n, 784]` | values scaled to [0, 1]; R03 if the file has a different count |
+| `load_mnist_images(path, n)` | `-> F[n, 784]` | values scaled to [0, 1]; R02 if the file has a different count |
 | `load_mnist_labels(path, n)` | `-> i32[n]` | |
 | `print(args…)` | host functions only | |
 
@@ -377,78 +382,33 @@ The checker has one shape rule per built-in, as listed above; built-ins are not 
 
 ---
 
-## 6. Error catalogue
+## 6. Errors
 
-Every phase catches its own errors. Each code gets one golden test in `tests/diag/`.
-
-| Phase | Code | Error | Example |
-|---|---|---|---|
-| Lexer | E0101 | Unknown character | `let x = 3 $ 4;` |
-| Lexer | E0102 | Unterminated string | `load_mnist_images("data/train);` |
-| Lexer | E0103 | Unterminated block comment | `/* never closed` |
-| Lexer | E0104 | Malformed number | `1.2.3`, `1e` |
-| Parser | E0201 | Expected one token, found another | `let x = ;` |
-| Parser | E0202 | Unclosed `(`, `[` or `{` | `relu(x @ w` |
-| Parser | E0203 | Malformed tensor type | `f32[784,]` |
-| Parser | E0204 | Invalid assignment target | `3 = x;` |
-| Parser | E0205 | `grad` without `wrt` | `grad loss(p, x, y)` |
-| Names | E0301 | Undeclared name | `relu(z)` with no `z` |
-| Names | E0302 | Declared twice in one scope | two `let h` in one block |
-| Names | E0303 | Assigning to a non-`mut` variable | `let x = 1; x = 2;` |
-| Names | E0304 | A value used as a dimension, or the reverse | `f32[x, 10]` where `x` is a value |
-| Types and shapes | E0401 | Type mismatch | `f32 + i32`; `if 3 { … }` |
-| Types and shapes | E0402 | Shapes do not broadcast | `f32[B, 10] + f32[B, 784]` |
-| Types and shapes | E0403 | Matmul inner dimensions differ | `x @ p.w2` |
-| Types and shapes | E0404 | Cannot prove two dimensions equal | `B == 784` needed inside a generic function |
-| Types and shapes | E0405 | Axis out of range | `sum(x, axis: 2)` on a rank-2 tensor |
-| Types and shapes | E0406 | Wrong arguments in a call | `forward(p)` |
-| Types and shapes | E0407 | Returned type does not match the signature | declared `f32[B, 10]`, returns `f32[B, H]` |
-| Autodiff | E0501 | `grad` needs a scalar loss | `grad forward(p, x) wrt p` |
-| Autodiff | E0502 | The target cannot be differentiated | `wrt y` with `y: i32[B]` |
-| Runtime | R01 | Slice out of bounds | `xs[i .. i + 64]` with `i` too large |
-| Runtime | R02 | No GPU available | a notice, then the NumPy backend runs instead |
-| Runtime | R03 | A data file does not match its declared shape | `load_mnist_images(path, 60000)` on the test set |
-
-Diagnostics go to standard error in source order. Errors are numbered and followed by a total.
-Interactive terminals use colour unless `NO_COLOR` is set. An R02 notice announces the NumPy
-fallback and does not count as an error.
+Every phase catches its own errors and reports all of them, one per line, in source order:
 
 ```
-1. error[E0403]: matmul inner dimensions differ: 784 vs 10
- --> bad.ri:2:13
-  |
-2 |     let h = x @ w;
-  |             ^~~~~ f32[B, 784] @ f32[10, 784]
-  = note: f32[m, k] @ f32[k, n] -> f32[m, n]
-help: transpose the right operand with .T
-1 error
+bad.ri:2:13: error[E0403]: matmul inner dimensions differ: 784 vs 10
 ```
+
+[docs/errors.md](docs/errors.md) lists every code with an example. Each code has a program in
+`tests/diag/` that triggers it.
 
 ---
 
 ## 7. Compiler stages
 
-`ricci build --emit <stage> file.ri` writes the selected stage to standard output. PTX is
-the default. Use `-o FILE` to write an artifact after a successful build. The TAC, kernel
-and PTX stages emit concrete tensor-function specialisations.
+`./run.sh --phase <phase> file.ri` runs every phase up to `<phase>` and prints its output:
 
-| Stage | `--emit` | Output |
-|---|---|---|
-| Lexer | `tokens` | one token per line with its position |
-| Parser | `parse-tree` | the concrete tree, every token included |
-| AST | `ast` | the abstract tree as S-expressions, punctuation dropped |
-| Semantic analysis | `symbols` | the symbol table: each name with its kind, type and scope |
-| Tensor IR | `tac` | three-address code, such as `t3 = matmul t1, t2` |
-| Kernel IR | `kernels` | the GPU kernels, as loops over threads |
-| Backend | `ptx` | NVIDIA PTX (`.version 7.8`, `.target sm_89`) |
+| Phase | Output |
+|---|---|
+| `lex` | one token per line: `line:column`, kind, text |
+| `parse` | the AST as a tree, one node per line, children indented under their parent |
+| `sema` | the symbol table: each declaration with its kind, checked type and scope |
+| `ir` | three-address code for each tensor function specialisation |
+| `ptx` | NVIDIA PTX for the kernels the IR needs (`.version 7.8`, `.target sm_89`) |
+| `run` | runs `main` on the NumPy reference backend |
 
-`ricci check file.ri` checks the whole program and exits successfully when it has no diagnostics.
-The Python entry point `ricci.checker.check(program, diagnostics)` returns the resolved symbols,
-types keyed by AST node identity, and per-call dimension substitutions. Inside a generic caller,
-a substitution can be a linear expression in the caller's dimensions.
-`ricci run file.ri` checks the program and executes a parameterless `main` on the NumPy
-reference backend. GPU execution, external function implementations and gradient execution
-depend on their respective backends.
-`ricci doctor` checks the GPU.
+The exit code is 0 for a valid program, 2 for a program with errors (printed to standard error),
+and 1 only if the compiler itself fails. `ricci doctor` checks the GPU.
 
 Example programs: [examples/mlp.ri](examples/mlp.ri) and [examples/softmax.ri](examples/softmax.ri).

@@ -1,0 +1,1 @@
+E0303.ri:3:5: error[E0303]: cannot assign to immutable `x`

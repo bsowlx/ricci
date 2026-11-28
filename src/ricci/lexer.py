@@ -114,5 +114,14 @@ def lex(source: Source, diagnostics: Diagnostics) -> list[Token]:
         col = len(consumed) - consumed.rfind("\n") if "\n" in consumed else col + len(consumed)
         start = end
 
+    if not tokens and not diagnostics:
+        diagnostics.error("E0105", "the file has no code", Span(source.name, 1, 1, 0))
     tokens.append(Token("EOF", "", Span(source.name, line, col, 0)))
     return tokens
+
+
+def format_tokens(tokens: list[Token]) -> str:
+    """One token per line: line:column, kind, text."""
+    return "\n".join(
+        f"{f'{t.span.line}:{t.span.col}':<8} {t.kind:<10} {t.text}".rstrip() for t in tokens
+    )

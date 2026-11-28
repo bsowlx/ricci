@@ -6,6 +6,7 @@ from ricci.cli import main
 from ricci.diagnostics import Diagnostics
 from ricci.lexer import lex
 from ricci.span import Source
+from snapshot import check_snapshot
 
 TESTS = Path(__file__).resolve().parent
 
@@ -31,9 +32,9 @@ def test_token_dump(
         b'0..5 0.05 1e-3 2.5E+4 "// /* */"\n'
         b"-> == != <= >= && || - + * / % @ = < > ! . , : ; ( ) [ ] { }"
     )
-    assert main(["build", "--emit=tokens", "tokens.ri"]) == 0
+    assert main(["--phase", "lex", "tokens.ri"]) == 0
     out = capsys.readouterr()
-    assert out.out == (TESTS / "snapshots/tokens.txt").read_text()
+    check_snapshot("tokens.txt", out.out)
     assert out.err == ""
 
 
@@ -46,19 +47,15 @@ def test_token_dump(
         ("E0104", "1e 3abc 1.2.3 3_4 4E+; 5..6", [";", "5", "..", "6"]),
     ],
 )
-def test_error_golden(
-    code: str,
-    source: str,
-    survivors: list[str],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    Path("bad.ri").write_text(source, encoding="utf-8", newline="\n")
-    assert main(["build", "--emit=tokens", "bad.ri"]) == 1
-    out = capsys.readouterr()
-    assert out.err == (TESTS / "diag" / f"{code}.stderr").read_text()
-    assert [line.split(" ", 2)[2] for line in out.out.splitlines()] == [
-        repr(text) for text in [*survivors, ""]
-    ]
+def test_recovery(code: str, source: str, survivors: list[str]) -> None:
+    diags = Diagnostics()
+    tokens = lex(Source("bad.ri", source), diags)
+    assert {d.code for d in diags} == {code}
+    assert [t.text for t in tokens] == [*survivors, ""]
+
+
+@pytest.mark.parametrize("source", ["", "  \n\t", "// only a comment\n/* and a block */"])
+def test_no_code(source: str) -> None:
+    diags = Diagnostics()
+    lex(Source("empty.ri", source), diags)
+    assert [str(d) for d in diags] == ["empty.ri:1:1: error[E0105]: the file has no code"]

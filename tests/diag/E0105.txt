@@ -1,0 +1,1 @@
+E0105.ri:1:1: error[E0105]: the file has no code

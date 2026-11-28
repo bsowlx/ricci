@@ -1,31 +1,13 @@
-name	kind	type	scope
-string	Type	string	global
-relu	Builtin	F[s] -> F[s]	global
-exp	Builtin	F[s] -> F[s]	global
-log	Builtin	F[s] -> F[s]	global
-tanh	Builtin	F[s] -> F[s]	global
-sigmoid	Builtin	F[s] -> F[s]	global
-sqrt	Builtin	F[s] -> F[s]	global
-sum	Builtin	T[s] -> T or T[reduced]	global
-max	Builtin	T[s] -> T or T[reduced]	global
-mean	Builtin	T[s] -> T or T[reduced]	global
-softmax	Builtin	F[s] -> F[s]	global
-log_softmax	Builtin	F[s] -> F[s]	global
-one_hot	Builtin	(i32[n], Dim) -> f32[n, k]	global
-zeros	Builtin	(Dim, ...) -> f32[...]	global
-randn	Builtin	(Dim, ...) -> f32[...]	global
-load_mnist_images	Builtin	(string, Dim) -> f32[n, 784]	global
-load_mnist_labels	Builtin	(string, Dim) -> i32[n]	global
-print	Builtin	(...) -> ()	global
-first	Fn	<N>(f32[N, W]) -> Box	global
-make	Extern	<N>(f32[N, W]) -> Box	global
-Box	Struct	Box	global
-W	Const	i32	global
-WIDTH	Const	i32	global
-N	Dim	Dim	global/first
-x	Param	f32[N, W]	global/first/params
-N	Dim	Dim	global/make
-value	Param	f32[N, W]	global/make/params
-value	Field	f32[W]	global/Box
-b	Local	Box	global/first/params/block@1:34
-i	Loop	i32	global/first/params/block@1:34/for@3:5
+name   kind    type                   scope
+first  Fn      <N>(f32[N, W]) -> Box  global
+make   Extern  <N>(f32[N, W]) -> Box  global
+Box    Struct  Box                    global
+W      Const   i32                    global
+WIDTH  Const   i32                    global
+N      Dim     Dim                    global/first
+x      Param   f32[N, W]              global/first/params
+N      Dim     Dim                    global/make
+value  Param   f32[N, W]              global/make/params
+value  Field   f32[W]                 global/Box
+b      Local   Box                    global/first/params/block@1:34
+i      Loop    i32                    global/first/params/block@1:34/for@3:5

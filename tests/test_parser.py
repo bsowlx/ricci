@@ -10,6 +10,7 @@ from ricci.lexer import lex
 from ricci.parser import Tree, parse
 from ricci.print_source import print_source
 from ricci.span import Source
+from snapshot import check_snapshot
 
 TESTS = Path(__file__).resolve().parent
 FILES = TESTS / "parser"
@@ -59,29 +60,27 @@ def test_precedence(source: str, expected: str) -> None:
     assert ast.sexpr(item.value) == expected
 
 
-@pytest.mark.parametrize("stage", ["parse-tree", "ast"])
-def test_stage_snapshot(stage: str, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["build", f"--emit={stage}", str(FILES / "sample.ri")]) == 0
+def test_tree_snapshot(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--phase", "parse", str(FILES / "sample.ri")]) == 0
     out = capsys.readouterr()
-    assert out.out == (TESTS / "snapshots" / f"sample.{stage}").read_text()
+    check_snapshot("sample.tree", out.out)
     assert not out.err
 
 
 @pytest.mark.parametrize(
-    ("file", "golden"),
+    ("file", "codes"),
     [
-        ("four.ri", "E0201-E0203-E0204-E0205.stderr"),
-        ("unclosed.ri", "E0202.stderr"),
+        ("four.ri", ["E0201", "E0203", "E0204", "E0205"]),
+        ("unclosed.ri", ["E0202"]),
     ],
 )
-def test_diagnostics(
-    file: str, golden: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_reports_every_syntax_error(
+    file: str, codes: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.chdir(FILES)
-    assert main(["build", "--emit=ast", file]) == 1
+    assert main(["--phase", "parse", str(FILES / file)]) == 2
     out = capsys.readouterr()
     assert not out.out
-    assert out.err == (TESTS / "diag" / golden).read_text()
+    assert [line.split("error[")[1][:5] for line in out.err.splitlines()] == codes
 
 
 @pytest.mark.parametrize(

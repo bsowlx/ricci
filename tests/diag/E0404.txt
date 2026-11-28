@@ -1,0 +1,1 @@
+E0404.ri:2:5: error[E0404]: matmul inner dimensions differ: N vs 4
