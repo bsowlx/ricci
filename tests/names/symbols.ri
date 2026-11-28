@@ -1,0 +1,9 @@
+fn first<N>(x: f32[N, W]) -> Box {
+    let b = make(value: x);
+    for i in 0 .. W { print(b.value, i); }
+    b
+}
+extern fn make<N>(value: f32[N, W]) -> Box;
+struct Box { value: f32[W] }
+const W = WIDTH + 1;
+const WIDTH = 3;
