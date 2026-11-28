@@ -437,7 +437,11 @@ help: w.T has type f32[784, 10], which fits here
 | Kernel IR | `kernels` | the GPU kernels, as loops over threads |
 | Backend | `ptx` | NVIDIA PTX (`.version 7.8`, `.target sm_89`) |
 
-`ricci check file.ri` stops after semantic analysis. `ricci run file.ri` compiles and runs `main`.
+`ricci check file.ri` checks the whole program and exits successfully when it has no diagnostics.
+The Python entry point `ricci.checker.check(program, diagnostics)` returns the resolved symbols,
+types keyed by AST node identity, and per-call dimension substitutions. Inside a generic caller,
+a substitution can be a linear expression in the caller's dimensions.
+`ricci run file.ri` compiles and runs `main`.
 `ricci doctor` checks the GPU.
 
 Example programs: [examples/mlp.ri](examples/mlp.ri) and [examples/softmax.ri](examples/softmax.ri).

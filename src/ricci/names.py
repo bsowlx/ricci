@@ -77,11 +77,10 @@ def resolve(program: ast.Program, diagnostics: Diagnostics) -> Symbols:
     resolver = _Resolver(program, diagnostics)
     for item in program.items:
         resolver.collect(item)
-    if not diagnostics:
-        for item in program.items:
-            resolver.signature(item)
-        for item in program.items:
-            resolver.item(item)
+    for item in program.items:
+        resolver.signature(item)
+    for item in program.items:
+        resolver.item(item)
     return resolver.table
 
 
@@ -90,7 +89,7 @@ class _Resolver:
         self.table = Symbols(program=program)
         self.diagnostics = diagnostics
         self.globals = Scope("global")
-        self.members: dict[str, Scope] = {}
+        self.members: dict[int, Scope] = {}
         self.pending_constants: dict[str, ast.Const] = {}
         self.declare(self.globals, "string", "Type", "string", None)
         for name, signature in _BUILTINS.items():
@@ -111,7 +110,8 @@ class _Resolver:
         g = self.globals
         if isinstance(item, ast.Const):
             ty = format_type(item.type) if item.type else INFERRED
-            self.pending_constants[item.name] = item
+            if item.name not in g.names:
+                self.pending_constants[item.name] = item
             self.declare(g, item.name, "Const", ty, item)
         elif isinstance(item, ast.Struct):
             self.declare(g, item.name, "Struct", item.name, item)
@@ -125,7 +125,7 @@ class _Resolver:
     def signature(self, item: ast.Item) -> None:
         if isinstance(item, ast.Struct):
             fields = Scope(item.name, self.globals)
-            self.members[item.name] = fields
+            self.members[id(item)] = fields
             for f in item.fields:
                 self.declare(fields, f.name, "Field", format_type(f.type), f)
         elif isinstance(item, (ast.Fn, ast.Extern)):
@@ -133,7 +133,7 @@ class _Resolver:
             for dim in item.dims:
                 self.declare(generics, dim, "Dim", "Dim", item)
             params = Scope("params", generics)
-            self.members[item.name] = params
+            self.members[id(item)] = params
             for p in item.params:
                 self.declare(params, p.name, "Param", format_type(p.type), p)
 
@@ -172,12 +172,16 @@ class _Resolver:
 
     def item(self, item: ast.Item) -> None:
         if isinstance(item, ast.Const):
-            self.constant(item.name)
+            if self.globals.names[item.name].declaration is item:
+                self.constant(item.name)
+            else:
+                self.type(item.type, self.globals)
+                self.expr(item.value, self.globals)
         elif isinstance(item, ast.Struct):
             for f in item.fields:
                 self.type(f.type, self.globals)
         else:
-            params = self.members[item.name]
+            params = self.members[id(item)]
             for p in item.params:
                 self.type(p.type, params)
             self.type(item.ret, params)
@@ -242,7 +246,7 @@ class _Resolver:
                 self.expr(value, scope)
 
     def member(self, owner: str, use: Use, name: str) -> Symbol | None:
-        member = self.members[owner].names.get(name)
+        member = self.members[id(self.globals.names[owner].declaration)].names.get(name)
         if member:
             self.table.bindings[id(use)] = member
         elif not isinstance(use, ast.Arg):
@@ -270,7 +274,7 @@ class _Resolver:
                 return symbol.type if symbol else INFERRED
             case ast.Field(target, name):
                 owner = self.expr(target, scope)
-                if owner in self.members and self.globals.names[owner].kind == "Struct":
+                if owner in self.globals.names and self.globals.names[owner].kind == "Struct":
                     f = self.member(owner, expr, name)
                     return f.type if f else INFERRED
             case ast.StructLit(name, fields):

@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ricci import ast
+from ricci.shapes import Dim, linear
 from ricci.span import Span
 from ricci.tensor.ir import BinaryOp, Builder, Function, ReduceOp, TensorType, Value
 
@@ -36,8 +37,6 @@ BINARY: dict[str, BinaryOp] = {
 HOST_ONLY = frozenset({"randn", "load_mnist_images", "load_mnist_labels", "print"})
 
 Number = float | int | bool
-# `c0 + c1*x1 + ...` as (c0, {x1: c1, ...}): how slice bounds are compared.
-Form = tuple[int, dict[str, int]]
 
 
 class LowerError(Exception):
@@ -244,11 +243,12 @@ class Lowerer:
         frame: _Frame,
     ) -> Value:
         """`x[a .. b]`: `b - a` must come to a number, such as `(i + 64) - i`."""
-        size = _difference(self._linear(stop, frame), self._linear(start, frame))
-        if size is None:
+        begin, end = self._linear(start, frame), self._linear(stop, frame)
+        size = end - begin if begin is not None and end is not None else None
+        if size is None or size.terms:
             raise LowerError("the length of a slice must be a constant", span)
         x, i = self._tensor(b, target, frame), self._tensor(b, start, frame)
-        return b.slice(x, i, size)
+        return b.slice(x, i, size.offset)
 
     # -- calls ----------------------------------------------------------------------
 
@@ -384,56 +384,17 @@ class Lowerer:
     def _static(self, e: ast.Expr, frame: _Frame) -> int:
         """An expression that must come to a known integer, such as `10` or `H`."""
         form = self._linear(e, frame)
-        if form is None or form[1]:
+        if form is None or form.terms:
             raise LowerError(f"`{ast.sexpr(e)}` must be a constant dimension", e.span)
-        return form[0]
+        return form.offset
 
-    def _linear(self, e: ast.Expr, frame: _Frame) -> Form | None:
-        """`e` as `c0 + c1*x1 + ...`: run-time names stay symbols, constants become numbers."""
-        match e:
-            case ast.IntLit(v):
-                return v, {}
-            case ast.Name(name) if name in frame.dims:
-                return frame.dims[name], {}
-            case ast.Name(name) if isinstance(v := self._const_or_none(name), int):
-                return v, {}
-            case ast.Name(name) if name in frame.env:
-                return 0, {name: 1}
-            case ast.Unary("-", operand):
-                return _scale(self._linear(operand, frame), -1)
-            case ast.Binary("+" | "-" as op, left, right):
-                a, c = self._linear(left, frame), self._linear(right, frame)
-                if a is None or c is None:
-                    return None
-                return _add(a, _scale(c, 1 if op == "+" else -1))
-            case ast.Binary("*", left, right):
-                a, c = self._linear(left, frame), self._linear(right, frame)
-                if a is not None and not a[1]:
-                    return _scale(c, a[0])
-                if c is not None and not c[1]:
-                    return _scale(a, c[0])
-                return None
-            case _:
-                return None
+    def _linear(self, e: ast.Expr, frame: _Frame) -> Dim | None:
+        def lookup(ref: ast.Name | ast.DimName) -> Dim | None:
+            if ref.name in frame.dims:
+                return Dim(frame.dims[ref.name])
+            if ref.name in frame.env:
+                return Dim.variable(ref.name)
+            value = self._const_or_none(ref.name)
+            return Dim(value) if type(value) is int else None
 
-
-def _scale(form: Form | None, k: int) -> Form | None:
-    if form is None:
-        return None
-    return form[0] * k, {x: c * k for x, c in form[1].items()}
-
-
-def _add(a: Form, c: Form | None) -> Form | None:
-    if c is None:
-        return None
-    terms = dict(a[1])
-    for x, k in c[1].items():
-        terms[x] = terms.get(x, 0) + k
-    return a[0] + c[0], {x: k for x, k in terms.items() if k}
-
-
-def _difference(stop: Form | None, start: Form | None) -> int | None:
-    if stop is None or start is None:
-        return None
-    diff = _add(stop, _scale(start, -1))
-    return diff[0] if diff is not None and not diff[1] else None
+        return linear(e, lookup)
