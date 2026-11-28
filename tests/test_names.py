@@ -4,12 +4,12 @@ import pytest
 
 from ricci import ast
 from ricci.build_ast import build_ast
-from ricci.cli import main
 from ricci.diagnostics import Diagnostics
 from ricci.lexer import lex
 from ricci.names import Symbols, resolve
 from ricci.parser import parse
 from ricci.span import Source
+from snapshot import check_snapshot
 
 TESTS = Path(__file__).resolve().parent
 FILES = TESTS / "names"
@@ -28,22 +28,9 @@ def test_examples(path: Path) -> None:
     assert not list(diags)
 
 
-@pytest.mark.parametrize("code", ["E0301", "E0302", "E0304"])
-def test_error_golden(
-    code: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(FILES)
-    assert main(["build", "--emit=symbols", f"{code}.ri"]) == 1
-    out = capsys.readouterr()
-    assert not out.out
-    assert out.err == (TESTS / "diag" / f"{code}.stderr").read_text()
-
-
-def test_symbols_snapshot(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["build", "--emit=symbols", str(FILES / "symbols.ri")]) == 0
-    out = capsys.readouterr()
-    assert not out.err
-    assert out.out == (TESTS / "snapshots/symbols.txt").read_text()
+def test_symbols_snapshot() -> None:
+    table, _ = analyze((FILES / "symbols.ri").read_text())
+    check_snapshot("symbols.txt", table.format() + "\n")
 
 
 def test_forward_bindings() -> None:

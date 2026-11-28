@@ -1,0 +1,1 @@
+E0501.ri:5:13: error[E0501]: expected a scalar f32 tensor function, found `double` returning f32[3]

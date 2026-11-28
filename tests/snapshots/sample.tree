@@ -1,0 +1,12 @@
+program
+  fn scale<N> -> f32[N]
+    param x: f32[N]
+    block
+      let k: f32
+        2.0
+      binary +
+        binary @
+          unary -
+            x
+          x
+        k

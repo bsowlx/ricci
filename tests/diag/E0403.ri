@@ -1,0 +1,3 @@
+fn main() {
+    let h = zeros(64, 784) @ zeros(10, 784);
+}

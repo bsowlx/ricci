@@ -1,0 +1,1 @@
+E0405.ri:2:36: error[E0405]: axis 2 is out of range for f32[4, 3]

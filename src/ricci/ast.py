@@ -360,3 +360,48 @@ def sexpr(node: object) -> str:
 
 def _list(*parts: object) -> str:
     return "(" + " ".join(p if isinstance(p, str) else sexpr(p) for p in parts) + ")"
+
+
+# Indented tree
+
+_TYPES = (ScalarType, TensorType, NamedType)
+
+
+def tree(node: object, indent: str = "") -> str:
+    """Render a node with each child on its own line, indented under its parent.
+
+    `let x = 2 * 3 + 4;` becomes `let x`, then `binary +` one level in, then `binary *` and `4`
+    under it: operands sit below their operator, so precedence is visible.
+    """
+    match node:
+        case IntLit() | FloatLit() | BoolLit() | StrLit() | Name():
+            return indent + sexpr(node)
+        case Field(Name(target), name):
+            return f"{indent}{target}.{name}"
+        case Arg(None, value) | ExprStmt(value):
+            return tree(value, indent)
+        case Call(Name(f), args):
+            return "\n".join([f"{indent}call {f}", *(tree(a, indent + "  ") for a in args)])
+        case _:
+            pass
+    head = type(node).__name__.lower()
+    children: list[object] = []
+    for f in fields(node):  # pyright: ignore[reportArgumentType]
+        value = getattr(node, f.name)
+        if f.name == "span" or value is None or value is False or value == ():
+            continue
+        if value is True:
+            head = head.replace("let", "let mut")
+        elif isinstance(value, (str, int)):
+            head += f" {value}"
+        elif isinstance(value, _TYPES):
+            head += (" -> " if f.name == "ret" else ": ") + sexpr(value)
+        elif isinstance(value, tuple) and all(isinstance(v, str) for v in value):  # pyright: ignore
+            head += "<" + ", ".join(value) + ">"  # pyright: ignore[reportUnknownArgumentType]
+        elif isinstance(value, tuple):
+            children.extend(value)  # pyright: ignore[reportUnknownArgumentType]
+        else:
+            children.append(value)
+    lines = [indent + head]
+    lines.extend(tree(c, indent + "  ") for c in children)
+    return "\n".join(lines)

@@ -1,0 +1,1 @@
+E0407.ri:2:5: error[E0407]: expected f32[2], found f32[4]

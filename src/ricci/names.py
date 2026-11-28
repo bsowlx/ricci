@@ -53,9 +53,16 @@ class Symbols:
     bindings: dict[int, Symbol] = field(default_factory=dict[int, Symbol])
 
     def format(self) -> str:
-        rows = ["name\tkind\ttype\tscope"]
-        rows.extend(f"{s.name}\t{s.kind}\t{s.type}\t{s.scope}" for s in self.declarations)
-        return "\n".join(rows)
+        """The symbol table, one declaration per row; built-ins are left out."""
+        rows = [("name", "kind", "type", "scope")]
+        rows += [(s.name, s.kind, s.type, s.scope) for s in self.declarations if s.declaration]
+        widths = [max(len(row[i]) for row in rows) for i in range(3)]
+        return "\n".join(
+            "  ".join(cell.ljust(w) for cell, w in zip(row[:3], widths, strict=True))
+            + "  "
+            + row[3]
+            for row in rows
+        )
 
 
 class Scope:

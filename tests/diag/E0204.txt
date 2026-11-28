@@ -1,0 +1,1 @@
+E0204.ri:3:5: error[E0204]: invalid assignment target

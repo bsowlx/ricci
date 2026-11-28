@@ -45,12 +45,6 @@ def node(kind: str, *children: Tree | Token) -> Tree:
     return Tree(kind, children)
 
 
-def format_tree(tree: Tree | Token, indent: str = "") -> str:
-    if isinstance(tree, Token):
-        return f"{indent}{tree.kind} {tree.text!r}"
-    return "\n".join([indent + tree.kind, *(format_tree(c, indent + "  ") for c in tree.children)])
-
-
 _BINDING = {
     "||": 2,
     "&&": 3,

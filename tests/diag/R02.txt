@@ -1,0 +1,1 @@
+R02.ri:2:14: error[R02]: MNIST data does not match the declared shape for 2 samples

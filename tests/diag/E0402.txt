@@ -1,0 +1,1 @@
+E0402.ri:2:13: error[E0402]: shapes do not broadcast: f32[64, 10] and f32[784]

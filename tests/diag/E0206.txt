@@ -1,0 +1,1 @@
+E0206.ri:1:1: error[E0206]: the program is nested too deeply to compile

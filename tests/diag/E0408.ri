@@ -1,0 +1,3 @@
+fn forever(x: f32) -> f32 {
+    forever(x) + 1.0
+}

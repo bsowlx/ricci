@@ -1,0 +1,1 @@
+E0406.ri:4:13: error[E0406]: missing argument `k` to `scale`

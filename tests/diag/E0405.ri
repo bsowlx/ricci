@@ -1,0 +1,3 @@
+fn main() {
+    let s = sum(zeros(4, 3), axis: 2);
+}

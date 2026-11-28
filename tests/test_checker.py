@@ -26,18 +26,24 @@ def analyze(text: str, errors: str = "") -> Checked:
 
 @pytest.mark.parametrize("path", sorted((TESTS.parent / "examples").glob("*.ri")))
 def test_examples(path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["check", str(path)]) == 0
-    assert capsys.readouterr() == ("", "")
+    assert main(["--phase", "sema", str(path)]) == 0
+    assert capsys.readouterr().err == ""
 
 
-def test_semantic_catalogue(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(TESTS / "check")
-    assert main(["check", "catalogue.ri"]) == 1
-    output = capsys.readouterr()
-    assert output.out == ""
-    assert output.err == (TESTS / "diag/semantic-catalogue.stderr").read_text()
+def test_independent_errors_in_one_file() -> None:
+    analyze(
+        (TESTS / "check/catalogue.ri").read_text(),
+        "E0301 E0302 E0303 E0304 E0401 E0402 E0403 E0404 E0405 E0406 E0501 E0502 E0407",
+    )
+
+
+def test_inferred_types_fill_the_symbol_table() -> None:
+    table = analyze("fn f(x: f32[4, 3]) -> f32[4] { let s = sum(x, axis: 1); s }").symbols
+    assert {s.name: s.type for s in table.declarations}["s"] == "f32[4]"
+
+
+def test_recursive_tensor_functions() -> None:
+    analyze("fn f(x: f32) -> f32 { g(x) }  fn g(x: f32) -> f32 { f(x) }", "E0408 E0408")
 
 
 def test_fresh_specialisations_and_normal_forms() -> None:

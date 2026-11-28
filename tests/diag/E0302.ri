@@ -1,0 +1,4 @@
+fn main() {
+    let h = 1;
+    let h = 2;
+}

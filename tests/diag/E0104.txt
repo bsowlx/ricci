@@ -1,0 +1,2 @@
+E0104.ri:2:13: error[E0104]: malformed number
+E0104.ri:3:13: error[E0104]: malformed number

@@ -90,6 +90,4 @@ def emit(checked: Checked, stage: str) -> str:
             kernel = _kernel(op)
             if kernel and kernel.name not in kernels:
                 kernels[kernel.name] = kernel
-    if stage == "ptx":
-        return ptx.emit(list(kernels.values()))
-    return "\n\n".join(map(str, kernels.values()))
+    return ptx.emit(list(kernels.values()))

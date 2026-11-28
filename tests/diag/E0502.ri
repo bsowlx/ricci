@@ -1,0 +1,6 @@
+fn total(x: f32[3], n: i32) -> f32 { sum(x) }
+
+fn main() {
+    let n = 3;
+    let g = grad total(zeros(3), n) wrt n;
+}
