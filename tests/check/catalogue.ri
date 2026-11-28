@@ -1,0 +1,19 @@
+fn bad<N>(x: f32[N, 3], labels: i32[4]) {
+    let a = missing;
+    let b = 1;
+    let b = 2;
+    b = 3;
+    print(N);
+    let poison = (b + 1.0) * 3.0;
+    exp(poison);
+    zeros(2, 3) + zeros(4);
+    zeros(2, 3) @ zeros(4, 3);
+    x.T @ zeros(4, 2);
+    sum(x, axis: 2);
+    scalar();
+    grad vector(x) wrt x;
+    grad scalar(labels) wrt labels;
+}
+fn wrong() -> i32 { true }
+fn vector<N>(x: f32[N, 3]) -> f32[N, 3] { x }
+fn scalar(labels: i32[4]) -> f32 { sum(labels as f32) }
