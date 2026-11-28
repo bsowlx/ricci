@@ -15,7 +15,7 @@ def _dim(d: ast.Dim) -> str:
             return f"{factor} * ({_dim(inner)})"
 
 
-def _type(t: ast.Type) -> str:
+def format_type(t: ast.Type) -> str:
     match t:
         case ast.NamedType(name) | ast.ScalarType(name):
             return name
@@ -24,7 +24,7 @@ def _type(t: ast.Type) -> str:
 
 
 def _annotation(t: ast.Type | None) -> str:
-    return f": {_type(t)}" if t else ""
+    return f": {format_type(t)}" if t else ""
 
 
 def _args(args: tuple[ast.Arg, ...]) -> str:
@@ -94,7 +94,7 @@ def _block(b: ast.Block) -> str:
 
 
 def _params(params: tuple[ast.Param, ...]) -> str:
-    return ", ".join(f"{p.name}: {_type(p.type)}" for p in params)
+    return ", ".join(f"{p.name}: {format_type(p.type)}" for p in params)
 
 
 def _item(item: ast.Item) -> str:
@@ -105,7 +105,7 @@ def _item(item: ast.Item) -> str:
     dims = f"<{', '.join(item.dims)}>" if item.dims else ""
     signature = f"fn {item.name}{dims}({_params(item.params)})"
     if item.ret:
-        signature += f" -> {_type(item.ret)}"
+        signature += f" -> {format_type(item.ret)}"
     if isinstance(item, ast.Extern):
         return f"extern {signature};"
     return f"{signature} {_block(item.body)}"

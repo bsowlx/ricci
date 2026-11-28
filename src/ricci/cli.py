@@ -10,6 +10,7 @@ from ricci import __version__, ast
 from ricci.build_ast import build_ast
 from ricci.diagnostics import Diagnostics
 from ricci.lexer import lex
+from ricci.names import resolve
 from ricci.parser import format_tree, parse
 from ricci.span import Source
 
@@ -22,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"ricci {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="<command>")
     build = commands.add_parser("build", help="emit a compiler stage")
-    build.add_argument("--emit", choices=["tokens", "parse-tree", "ast"], required=True)
+    build.add_argument("--emit", choices=["tokens", "parse-tree", "ast", "symbols"], required=True)
     build.add_argument("file", type=Path)
     commands.add_parser(
         "doctor",
@@ -47,7 +48,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.emit == "parse-tree":
                 print(format_tree(tree))
             elif not diagnostics:
-                print(ast.sexpr(build_ast(tree)))
+                program = build_ast(tree)
+                if args.emit == "ast":
+                    print(ast.sexpr(program))
+                else:
+                    symbols = resolve(program, diagnostics)
+                    if not diagnostics:
+                        print(symbols.format())
         for number, error in enumerate(diagnostics.sorted(), 1):
             prefix = f"{number}. " if args.emit != "tokens" else ""
             print(

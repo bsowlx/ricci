@@ -278,6 +278,9 @@ From outermost to innermost:
 An inner scope may shadow an outer one. Two declarations with the same name in **one** scope are
 E0302. A value used where a dimension is expected, or a dimension used as a value, is E0304.
 
+`ricci build --emit=symbols file.ri` lists declarations with their name, kind,
+type and scope. A computed type that needs the type and shape pass is printed as `<inferred>`.
+
 ### Mutability
 
 `let` bindings are immutable. Assigning to one, or to one of its fields, is E0303. Use `let mut`.
