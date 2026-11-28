@@ -1,0 +1,1 @@
+fn scale<N>(x: f32[N]) -> f32[N] { let k: f32 = 2.0; -x @ x + k }

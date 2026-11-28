@@ -344,8 +344,8 @@ def sexpr(node: object) -> str:
             return n
         case Call(Name(f), args):
             return _list("call", f, *args)
-        case Let(name, mutable, _, value):
-            return _list("let mut" if mutable else "let", name, value)
+        case Let(name, mutable, ty, value):
+            return _list("let mut" if mutable else "let", name, *([ty] if ty else []), value)
         case Block(stmts, tail):
             return _list("block", *stmts, *([tail] if tail else []))
         case tuple():

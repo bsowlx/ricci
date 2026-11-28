@@ -1,0 +1,1 @@
+(program ((fn scale (N) ((param x f32[N])) f32[N] (block (let k f32 2.0) (+ (@ (- x) x) k)))))
