@@ -4,11 +4,16 @@ from __future__ import annotations
 
 from ricci import ast
 from ricci.checker import Checked, calls, tensor_functions
-from ricci.kernel import elementwise, matmul, ptx, reduction
+from ricci.kernel import elementwise, matmul, reduction
 from ricci.kernel.ir import Kernel
+from ricci.kernel.ptx import emit
 from ricci.shapes import Dim
 from ricci.tensor import ir
 from ricci.tensor.lower import Lowerer, LowerError
+
+
+class NoKernel(Exception):
+    """A Tensor IR step that the GPU backend has no kernel for yet."""
 
 
 def lower(checked: Checked) -> list[ir.Function]:
@@ -77,17 +82,20 @@ def _kernel(op: ir.Op) -> Kernel | None:
             name = {"maximum": "max", "minimum": "min"}.get(op.op, op.op)
             if name in ("add", "sub", "mul", "div", "min", "max"):
                 return elementwise.binary(name, _pattern(op.a, op.out), _pattern(op.b, op.out))
-    raise ValueError(f"GPU kernel generation is unavailable for {ir.opname(op)} on {op.out.type}")
+    raise NoKernel(f"no GPU kernel for `{ir.opname(op)}` on {op.out.type} yet")
 
 
-def emit(checked: Checked, stage: str) -> str:
-    functions = lower(checked)
-    if stage == "tac":
-        return ir.format_functions(functions)
+def tac(checked: Checked) -> str:
+    """Three-address code for every tensor function specialisation the program uses."""
+    return ir.format_functions(lower(checked))
+
+
+def ptx(checked: Checked) -> str:
+    """One PTX module with each kernel the program's Tensor IR needs, once."""
     kernels: dict[str, Kernel] = {}
-    for fn in functions:
+    for fn in lower(checked):
         for op in fn.body:
             kernel = _kernel(op)
             if kernel and kernel.name not in kernels:
                 kernels[kernel.name] = kernel
-    return ptx.emit(list(kernels.values()))
+    return emit(list(kernels.values()))

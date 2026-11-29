@@ -1,0 +1,6 @@
+fn loss(w: f32[3]) -> f32 { sum(w * w) }
+
+fn main() {
+    let w = zeros(3);
+    let g = grad loss(w) wrt w;
+}

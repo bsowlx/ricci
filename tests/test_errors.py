@@ -21,7 +21,8 @@ def test_error(
     code: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(DIAG)
-    assert main(["--phase", "run", f"{code}.ri"]) == 2
+    phase = "ptx" if code.startswith("E06") else "run"
+    assert main(["--phase", phase, f"{code}.ri"]) == 2
     out = capsys.readouterr()
     assert out.out == ""
     assert all(f"error[{code}]" in line for line in out.err.splitlines())

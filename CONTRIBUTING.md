@@ -8,6 +8,12 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
+Run the compiler without installing it:
+
+```sh
+./run.sh --phase lex|parse|sema|ir|ptx|run examples/mlp.ri
+```
+
 Before pushing:
 
 ```sh
@@ -33,8 +39,8 @@ Scopes: `lexer` `parser` `sema` `ir` `autodiff` `kernel` `ptx` `runtime` `cli` `
 ## Pull requests
 
 One issue per PR, squash-merged, so the PR title becomes the commit on `main`.
-Every PR needs one approval and green CI. A new error code lands with its catalogue entry in
-`SPEC.md` and a golden test.
+Every PR needs one approval and green CI. A new error code lands with its row in
+`docs/errors.md` and a program `tests/diag/<code>.ri` that triggers it.
 
 ## Code
 

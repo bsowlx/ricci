@@ -189,7 +189,7 @@ class Lowerer:
                 if arg.type != want:
                     raise LowerError(f"expected {want}, got {arg.type}", span)
             case _:
-                raise LowerError(f"argument does not match `{ast.sexpr(t)}`", span)
+                raise LowerError(f"argument does not match `{ast.source(t)}`", span)
 
     # -- expressions ----------------------------------------------------------------
 
@@ -228,7 +228,7 @@ class Lowerer:
                 self._struct(name, e.span)
                 return StructValue(name, {f.name: self._expr(b, f.value, frame) for f in fields})
             case _:
-                raise LowerError(f"`{ast.sexpr(e)}` is not supported in a tensor function", e.span)
+                raise LowerError(f"`{ast.source(e)}` is not supported in a tensor function", e.span)
 
     def _tensor(self, b: Builder, e: ast.Expr, frame: _Frame) -> Value:
         value = self._expr(b, e, frame)
@@ -381,7 +381,7 @@ class Lowerer:
                 a, c = self._evaluate(left), self._evaluate(right)
                 return a + c if op == "+" else a - c if op == "-" else a * c
             case _:
-                raise LowerError(f"`{ast.sexpr(e)}` is not a constant", e.span)
+                raise LowerError(f"`{ast.source(e)}` is not a constant", e.span)
 
     def _dim(self, d: ast.Dim, dims: dict[str, int]) -> int:
         match d:
@@ -411,7 +411,7 @@ class Lowerer:
         """An expression that must come to a known integer, such as `10` or `H`."""
         form = self._linear(e, frame)
         if form is None or form.terms:
-            raise LowerError(f"`{ast.sexpr(e)}` must be a constant dimension", e.span)
+            raise LowerError(f"`{ast.source(e)}` must be a constant dimension", e.span)
         return form.offset
 
     def _linear(self, e: ast.Expr, frame: _Frame) -> Dim | None:

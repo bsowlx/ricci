@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from ricci.span import Span
 
-_CODE = re.compile(r"E0[1-5]\d\d|R\d\d")
+_CODE = re.compile(r"E0[1-6]\d\d|R\d\d")
 
 
 @dataclass(frozen=True, slots=True)

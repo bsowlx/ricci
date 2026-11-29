@@ -7,7 +7,6 @@ from typing import Literal
 
 from ricci import ast
 from ricci.diagnostics import Diagnostics
-from ricci.print_source import format_type
 
 Declaration = ast.Item | ast.Param | ast.Let | ast.For
 Use = ast.Expr | ast.DimName | ast.NamedType | ast.Arg | ast.FieldInit
@@ -116,15 +115,15 @@ class _Resolver:
     def collect(self, item: ast.Item) -> None:
         g = self.globals
         if isinstance(item, ast.Const):
-            ty = format_type(item.type) if item.type else INFERRED
+            ty = ast.source(item.type) if item.type else INFERRED
             if item.name not in g.names:
                 self.pending_constants[item.name] = item
             self.declare(g, item.name, "Const", ty, item)
         elif isinstance(item, ast.Struct):
             self.declare(g, item.name, "Struct", item.name, item)
         else:
-            ret = format_type(item.ret) if item.ret else "()"
-            args = ", ".join(format_type(p.type) for p in item.params)
+            ret = ast.source(item.ret) if item.ret else "()"
+            args = ", ".join(ast.source(p.type) for p in item.params)
             dims = "<" + ", ".join(item.dims) + ">" if item.dims else ""
             kind = "Extern" if isinstance(item, ast.Extern) else "Fn"
             self.declare(g, item.name, kind, f"{dims}({args}) -> {ret}", item)
@@ -134,7 +133,7 @@ class _Resolver:
             fields = Scope(item.name, self.globals)
             self.members[id(item)] = fields
             for f in item.fields:
-                self.declare(fields, f.name, "Field", format_type(f.type), f)
+                self.declare(fields, f.name, "Field", ast.source(f.type), f)
         elif isinstance(item, (ast.Fn, ast.Extern)):
             generics = Scope(item.name, self.globals)
             for dim in item.dims:
@@ -142,7 +141,7 @@ class _Resolver:
             params = Scope("params", generics)
             self.members[id(item)] = params
             for p in item.params:
-                self.declare(params, p.name, "Param", format_type(p.type), p)
+                self.declare(params, p.name, "Param", ast.source(p.type), p)
 
     def bind(self, scope: Scope, use: Use, name: str, role: Role = "value") -> Symbol | None:
         symbol = scope.lookup(name)
@@ -226,7 +225,7 @@ class _Resolver:
             case ast.Let(name, _, ty, value):
                 self.type(ty, scope)
                 inferred = self.expr(value, scope)
-                self.declare(scope, name, "Local", format_type(ty) if ty else inferred, stmt)
+                self.declare(scope, name, "Local", ast.source(ty) if ty else inferred, stmt)
             case ast.Assign(target, value):
                 self.expr(target, scope)
                 self.expr(value, scope)
@@ -296,7 +295,7 @@ class _Resolver:
                 fn = self.table.bindings.get(id(func))
                 self.args(fn, args, scope)
                 if fn and isinstance(fn.declaration, (ast.Fn, ast.Extern)) and fn.declaration.ret:
-                    return format_type(fn.declaration.ret)
+                    return ast.source(fn.declaration.ret)
             case ast.Grad(name, args, target):
                 self.args(self.bind(scope, expr, name), args, scope)
                 return self.expr(target, scope)
