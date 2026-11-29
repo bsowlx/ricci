@@ -1,0 +1,1 @@
+E0601.ri:1:1: error[E0601]: no GPU kernel for `transpose` on f32[3, 8] yet

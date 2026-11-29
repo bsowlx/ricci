@@ -1,0 +1,7 @@
+fn flip(x: f32[8, 3]) -> f32[3, 8] {
+    x.T
+}
+
+fn main() {
+    print(flip(zeros(8, 3)));
+}

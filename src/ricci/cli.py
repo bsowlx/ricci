@@ -89,6 +89,14 @@ def run_phases(phase: str, source: Source, diagnostics: Diagnostics) -> str | No
         return None
     if phase == "sema":
         return checked.symbols.format()
+    if phase == "ir":
+        return stages.tac(checked)
+    if phase == "ptx":
+        try:
+            return stages.ptx(checked)
+        except stages.NoKernel as missing:
+            diagnostics.error("E0601", str(missing), program.span)
+            return None
     if phase == "run":
         from ricci.runtime.reference import Reference, RuntimeFault
 
@@ -96,5 +104,4 @@ def run_phases(phase: str, source: Source, diagnostics: Diagnostics) -> str | No
             Reference(checked, print).run()
         except RuntimeFault as fault:
             diagnostics.error(fault.code, str(fault), fault.span)
-        return None
-    return stages.emit(checked, "tac" if phase == "ir" else phase)
+    return None

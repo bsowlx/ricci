@@ -6,8 +6,8 @@ immutable; later phases annotate them through side tables keyed by node identity
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields, is_dataclass
-from typing import Literal
+from dataclasses import dataclass, fields
+from typing import Literal, cast
 
 from ricci.span import Span
 
@@ -314,57 +314,53 @@ class Program:
     span: Span
 
 
-# S-expressions
+# Printing
 
 
-def sexpr(node: object) -> str:
-    """Render a node as an S-expression, e.g. `(let h (+ (@ x w) b))`."""
+def source(node: Expr | Type | Dim) -> str:
+    """Render an expression, type or dimension as Ricci source, e.g. `((x @ w) + b)`.
+
+    Every unary and binary expression is parenthesised, so the grouping is always explicit.
+    """
     match node:
-        case IntLit(v) | FloatLit(v):
+        case IntLit(v) | DimInt(v):
             return str(v)
+        case FloatLit(v):
+            return repr(v)
         case BoolLit(v):
             return "true" if v else "false"
         case StrLit(v):
             return f'"{v}"'
-        case Name(n) | DimName(n):
+        case Name(n) | DimName(n) | ScalarType(n) | NamedType(n):
             return n
-        case DimInt(v):
-            return str(v)
-        case Binary(op, a, b) | DimBinary(op, a, b):
-            return f"({op} {sexpr(a)} {sexpr(b)})"
         case Unary(op, e):
-            return f"({op} {sexpr(e)})"
+            return f"({op}{source(e)})"
+        case Binary(op, a, b):
+            return f"({source(a)} {op} {source(b)})"
+        case DimBinary(op, a, b):
+            right = f"({source(b)})" if isinstance(b, DimBinary) else source(b)
+            return f"{source(a)} {op} {right}"
         case DimScale(k, d):
-            return f"(* {k} {sexpr(d)})"
-        case ScalarType(n):
-            return n
+            return f"{k} * ({source(d)})" if isinstance(d, DimBinary) else f"{k} * {source(d)}"
         case TensorType(elem, dims):
-            return f"{elem}[{', '.join(sexpr(d) for d in dims)}]"
-        case NamedType(n):
-            return n
-        case Call(Name(f), args):
-            return _list("call", f, *args)
-        case Let(name, mutable, ty, value):
-            return _list("let mut" if mutable else "let", name, *([ty] if ty else []), value)
-        case Block(stmts, tail):
-            return _list("block", *stmts, *([tail] if tail else []))
-        case tuple():
-            return _list(*node)  # pyright: ignore[reportUnknownArgumentType]
-        case _ if is_dataclass(node):
-            tag = type(node).__name__.lower()
-            parts = [getattr(node, f.name) for f in fields(node) if f.name != "span"]
-            return _list(tag, *(p for p in parts if p is not None))
-        case _:
-            return str(node)
+            return f"{elem}[{', '.join(source(d) for d in dims)}]"
+        case Call(func, args):
+            return f"{source(func)}({_args(args)})"
+        case Field(target, name):
+            return f"{source(target)}.{name}"
+        case Cast(value, to):
+            return f"({source(value)} as {to})"
+        case Index(target, items):
+            ranges = [source(i.start) + (f" .. {source(i.stop)}" if i.stop else "") for i in items]
+            return f"{source(target)}[{', '.join(ranges)}]"
+        case StructLit(name, inits):
+            return f"{name} {{ {', '.join(f'{i.name}: {source(i.value)}' for i in inits)} }}"
+        case Grad(func, args, wrt):
+            return f"grad {func}({_args(args)}) wrt {source(wrt)}"
 
 
-def _list(*parts: object) -> str:
-    return "(" + " ".join(p if isinstance(p, str) else sexpr(p) for p in parts) + ")"
-
-
-# Indented tree
-
-_TYPES = (ScalarType, TensorType, NamedType)
+def _args(args: tuple[Arg, ...]) -> str:
+    return ", ".join((f"{a.name}: " if a.name else "") + source(a.value) for a in args)
 
 
 def tree(node: object, indent: str = "") -> str:
@@ -375,7 +371,7 @@ def tree(node: object, indent: str = "") -> str:
     """
     match node:
         case IntLit() | FloatLit() | BoolLit() | StrLit() | Name():
-            return indent + sexpr(node)
+            return indent + source(node)
         case Field(Name(target), name):
             return f"{indent}{target}.{name}"
         case Arg(None, value) | ExprStmt(value):
@@ -386,22 +382,22 @@ def tree(node: object, indent: str = "") -> str:
             pass
     head = type(node).__name__.lower()
     children: list[object] = []
-    for f in fields(node):  # pyright: ignore[reportArgumentType]
-        value = getattr(node, f.name)
+    for f in fields(cast(Program, node)):
+        value: object = getattr(node, f.name)
         if f.name == "span" or value is None or value is False or value == ():
             continue
         if value is True:
             head = head.replace("let", "let mut")
         elif isinstance(value, (str, int)):
             head += f" {value}"
-        elif isinstance(value, _TYPES):
-            head += (" -> " if f.name == "ret" else ": ") + sexpr(value)
-        elif isinstance(value, tuple) and all(isinstance(v, str) for v in value):  # pyright: ignore
-            head += "<" + ", ".join(value) + ">"  # pyright: ignore[reportUnknownArgumentType]
+        elif isinstance(value, (ScalarType, TensorType, NamedType)):
+            head += (" -> " if f.name == "ret" else ": ") + source(value)
         elif isinstance(value, tuple):
-            children.extend(value)  # pyright: ignore[reportUnknownArgumentType]
+            items = cast(tuple[object, ...], value)
+            if all(isinstance(v, str) for v in items):
+                head += f"<{', '.join(map(str, items))}>"
+            else:
+                children.extend(items)
         else:
             children.append(value)
-    lines = [indent + head]
-    lines.extend(tree(c, indent + "  ") for c in children)
-    return "\n".join(lines)
+    return "\n".join([indent + head, *(tree(c, indent + "  ") for c in children)])

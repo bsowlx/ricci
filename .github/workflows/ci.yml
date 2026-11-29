@@ -34,6 +34,13 @@ jobs:
       - run: ruff format --check .
       - run: ruff check .
       - run: pyright
+      - name: run.sh
+        shell: bash
+        run: |
+          ./run.sh --phase ir examples/mlp.ri > /dev/null
+          : > empty.ri
+          status=0; ./run.sh --phase ir empty.ri || status=$?
+          test "$status" -eq 2
       - run: pytest
         env:
           # ptxas ships with the dev extras everywhere but macOS; fail rather than skip.

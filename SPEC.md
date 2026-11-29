@@ -17,7 +17,7 @@ Contents:
 3. [Types](#3-types)
 4. [Semantic rules](#4-semantic-rules)
 5. [Built-in functions](#5-built-in-functions)
-6. [Error catalogue](#6-error-catalogue)
+6. [Errors](#6-errors)
 7. [Compiler stages](#7-compiler-stages)
 
 ---
@@ -264,7 +264,7 @@ next pass starts.
 |---|---|---|
 | 1. Declarations | Records every `const`, `struct`, `fn` and `extern fn`, so code can use a function defined later in the file | E0302 for duplicate items |
 | 2. Names | Resolves every identifier and builds the symbol table | E0301–E0304 |
-| 3. Types and shapes | Infers and checks every expression's type, including shapes | E0401–E0407 |
+| 3. Types and shapes | Infers and checks every expression's type, including shapes | E0401–E0408 |
 | 4. Grad | Checks every `grad` expression | E0501–E0502 |
 
 ### Scopes

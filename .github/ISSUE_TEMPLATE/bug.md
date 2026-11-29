@@ -12,7 +12,7 @@ labels: bug
 **Command**
 
 ```sh
-ricci
+./run.sh --phase
 ```
 
 **Expected**

@@ -1,5 +1,0 @@
-fn f() {
-    let x = missing;
-    for i in 0 .. x { print(i); }
-    print(i);
-}

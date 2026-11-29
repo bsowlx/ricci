@@ -1,1 +1,1 @@
-"""Runtimes that execute compiled Ricci kernels."""
+"""Runtimes: the NumPy reference interpreter and the CUDA driver binding."""

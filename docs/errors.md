@@ -59,9 +59,17 @@ the program `tests/diag/<code>.ri`, and `tests/diag/<code>.txt` holds its exact 
 | E0501 | `grad` needs a function returning a scalar `f32` | `grad double(x) wrt x` with `double` returning `f32[3]` |
 | E0502 | The target cannot be differentiated | `wrt n` with `n: i32` |
 
+## GPU backend (`--phase ptx`)
+
+| Code | Error | Example |
+|---|---|---|
+| E0601 | No GPU kernel for an operation yet | `x.T` in a tensor function |
+
 ## Runtime (`--phase run`)
 
 | Code | Error | Example |
 |---|---|---|
 | R01 | Slice out of bounds | `x[3 .. 5]` on `f32[4]` |
-| R02 | A data file does not match its declared shape | `load_mnist_labels(path, 2)` on a file with 1 label |
+| R02 | A data file is missing or does not match its declared shape | `load_mnist_labels(path, 2)` on a file with 1 label |
+| R03 | Integer division by zero | `10 / n` with `n == 0` |
+| R04 | The reference backend cannot run this | `grad`, an `extern` function, no `fn main()` |

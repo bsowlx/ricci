@@ -12,11 +12,6 @@ class Source:
     name: str
     text: str
 
-    def line(self, number: int) -> str:
-        """Line `number` (1-based), without its newline."""
-        lines = self.text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-        return lines[number - 1] if 0 < number <= len(lines) else ""
-
 
 @dataclass(frozen=True, slots=True)
 class Span:

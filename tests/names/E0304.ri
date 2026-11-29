@@ -1,3 +1,0 @@
-fn f<N>(x: i32, y: f32[x]) {
-    print(N);
-}

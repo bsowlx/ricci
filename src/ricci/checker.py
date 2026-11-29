@@ -397,7 +397,7 @@ class _Checker:
                 ):
                     return self.error(
                         "E0502",
-                        f"invalid gradient target `{ast.sexpr(e.wrt)}` of type {target}",
+                        f"invalid gradient target `{ast.source(e.wrt)}` of type {target}",
                         e.wrt.span,
                     )
                 return target if valid else ERROR

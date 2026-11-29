@@ -52,7 +52,10 @@ def _mnist(path: str, count: int, images: bool, span: Span) -> Any:
     file = Path(path)
     if not file.is_file():
         file = Path(path + ("-images-idx3-ubyte" if images else "-labels-idx1-ubyte"))
-    data = file.read_bytes()
+    try:
+        data = file.read_bytes()
+    except OSError:
+        raise RuntimeFault("R02", f"cannot read MNIST data from `{path}`", span) from None
     header = (
         struct.pack(">IIII", 2051, count, 28, 28) if images else struct.pack(">II", 2049, count)
     )
@@ -79,8 +82,10 @@ class Reference:
     def run(self) -> None:
         main = self.functions.get("main")
         if main is None or main.params or main.dims:
-            raise ValueError("run requires a parameterless fn main()")
-        self.function(main, {}, {})
+            span = main.span if main else self.checked.symbols.program.span
+            raise RuntimeFault("R04", "there is no `fn main()` to run", span)
+        with np.errstate(all="ignore"):  # f32 follows IEEE: 1.0 / 0.0 is inf, not an error
+            self.function(main, {}, {})
 
     def function(self, fn: ast.Fn, args: dict[str, Any], dims: dict[str, int]) -> Any:
         try:
@@ -144,10 +149,11 @@ class Reference:
                 return -value if op == "-" else np.logical_not(value)
             case ast.Binary(op, left, right):
                 a, b = self.expr(left, env, dims), self.expr(right, env, dims)
+                integer = self.checked.types[id(e)].name == "i32"
+                if op in {"/", "%"} and integer and not np.asarray(b).all():
+                    raise RuntimeFault("R03", "integer division by zero", e.span)
                 value = _BINARY[op](a, b)
-                if op == "/" and self.checked.types[id(e)].name == "i32":
-                    return np.asarray(value).astype(np.int32)
-                return value
+                return np.asarray(value).astype(np.int32) if op == "/" and integer else value
             case ast.Cast(x, to):
                 return np.asarray(self.expr(x, env, dims), dtype=_DTYPES[to])
             case ast.StructLit(_, fields):
@@ -189,7 +195,7 @@ class Reference:
                     )
                 return self.builtin(name, args, values, e.span)
             case ast.Grad():
-                raise ValueError("gradient execution requires the autodiff backend")
+                raise RuntimeFault("R04", "`grad` cannot run on the reference backend", e.span)
             case _:
                 raise ValueError("unsupported call in reference backend")
 
@@ -217,7 +223,7 @@ class Reference:
             "max",
             "mean",
         }:
-            raise ValueError(f"no runtime implementation for extern `{name}`")
+            raise RuntimeFault("R04", f"extern function `{name}` has no implementation", span)
         v = {a.name or keys[i]: x for i, (a, x) in enumerate(zip(args, values, strict=True))}
         if name in {"zeros", "randn"}:
             shape = tuple(int(v[k]) for k in keys if k in v)

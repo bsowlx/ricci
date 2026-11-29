@@ -45,7 +45,7 @@ class Dim:
 def linear(
     e: ast.Expr | ast.Dim, lookup: Callable[[ast.Name | ast.DimName], Dim | None]
 ) -> Dim | None:
-    """Normalize a dimension or integer expression using its lexical environment."""
+    """Normalise a dimension or integer expression using its lexical environment."""
     match e:
         case ast.IntLit(n) | ast.DimInt(n):
             return Dim(n)
