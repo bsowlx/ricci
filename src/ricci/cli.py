@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
 def compile_file(phase: str, path: Path) -> int:
     """Run every phase up to `phase` and print its output, or the errors that stopped it."""
     try:
-        text = path.read_bytes().decode("utf-8", errors="replace")
+        text = path.read_bytes().decode("utf-8-sig", errors="replace")
     except OSError as exc:
         print(f"{path}: error: cannot read the file: {exc.strerror}", file=sys.stderr)
         return INVALID

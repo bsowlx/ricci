@@ -1,0 +1,7 @@
+fn grow<N>(x: f32[N]) {
+    grow(zeros(N + 1));
+}
+
+fn main() {
+    grow(zeros(2));
+}

@@ -37,6 +37,10 @@ class Checked:
     symbols: Symbols
     types: dict[int, Type] = field(default_factory=dict[int, Type])
     specialisations: dict[int, dict[str, Dim]] = field(default_factory=dict[int, dict[str, Dim]])
+    # Each function the program can run, with its dimensions, as `[(loss, {"B": 64}), ...]`.
+    instances: list[tuple[ast.Fn, dict[str, int]]] = field(
+        default_factory=list[tuple[ast.Fn, dict[str, int]]]
+    )
 
 
 def calls(node: object) -> Iterator[ast.Call | ast.Grad]:
@@ -95,6 +99,38 @@ def _recursive(symbols: Symbols, tensors: set[str]) -> Iterator[ast.Fn]:
             yield f
 
 
+def _instances(result: Checked, diagnostics: Diagnostics) -> list[tuple[ast.Fn, dict[str, int]]]:
+    """Each function the program can run, once per set of dimensions, callers first."""
+    found: list[tuple[ast.Fn, dict[str, int]]] = []
+    seen: set[tuple[str, tuple[int, ...]]] = set()
+
+    def visit(fn: ast.Fn, dims: dict[str, int], stack: tuple[str, ...], span: Span) -> None:
+        key = fn.name, tuple(dims[n] for n in fn.dims)
+        if key in seen:
+            return
+        if fn.name in stack:
+            message = f"`{fn.name}` calls itself with different dimensions, so copies never end"
+            diagnostics.error("E0409", message, span)
+            return
+        seen.add(key)
+        found.append((fn, dims))
+        env = {k: Dim(v) for k, v in dims.items()}
+        for call in calls(fn.body):
+            symbol = result.symbols.bindings.get(
+                id(call.func if isinstance(call, ast.Call) else call)
+            )
+            if symbol and isinstance(symbol.declaration, ast.Fn):
+                values = {
+                    k: d.substitute(env).offset for k, d in result.specialisations[id(call)].items()
+                }
+                visit(symbol.declaration, values, (*stack, fn.name), call.span)
+
+    for item in result.symbols.program.items:
+        if isinstance(item, ast.Fn) and not item.dims:
+            visit(item, {}, (), item.span)
+    return found
+
+
 def check(program: ast.Program, diagnostics: Diagnostics) -> Checked:
     result = Checked(resolve(program, diagnostics))
     checker = _Checker(result, diagnostics)
@@ -102,6 +138,8 @@ def check(program: ast.Program, diagnostics: Diagnostics) -> Checked:
         checker.item(item)
     for fn in _recursive(result.symbols, checker.tensor_functions):
         diagnostics.error("E0408", f"`{fn.name}` calls itself, so it can never finish", fn.span)
+    if not diagnostics:
+        result.instances = _instances(result, diagnostics)
     for symbol in result.symbols.declarations:
         let = symbol.declaration
         if symbol.type == INFERRED and isinstance(let, ast.Let) and id(let.value) in result.types:

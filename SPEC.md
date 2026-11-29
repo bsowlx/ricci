@@ -96,6 +96,7 @@ every bad character in the file.
 | E0103 | `/*` with no matching `*/` | Stop at end of file |
 | E0104 | A number directly followed by a letter, `_`, or `.digit`: `1e`, `3abc`, `1.2.3` | Skip the rest of the malformed number |
 | E0105 | The file has no tokens: empty, or only comments | None |
+| E0106 | An `INT` above the i32 maximum, 2147483647 | Skip the number |
 
 ---
 
@@ -264,7 +265,7 @@ next pass starts.
 |---|---|---|
 | 1. Declarations | Records every `const`, `struct`, `fn` and `extern fn`, so code can use a function defined later in the file | E0302 for duplicate items |
 | 2. Names | Resolves every identifier and builds the symbol table | E0301–E0304 |
-| 3. Types and shapes | Infers and checks every expression's type, including shapes | E0401–E0408 |
+| 3. Types and shapes | Infers and checks every expression's type, including shapes | E0401–E0409 |
 | 4. Grad | Checks every `grad` expression | E0501–E0502 |
 
 ### Scopes
@@ -331,7 +332,8 @@ The bounds themselves are checked at run time (R01).
 
 **Specialisation.** When a host function calls a tensor function with concrete shapes, every
 dimension parameter becomes a constant. The compiler lowers one copy of the function per distinct
-set of shapes and caches it.
+set of shapes and caches it. A function may call itself only with the same dimensions: in
+`fn grow<N>`, the call `grow(zeros(N + 1))` would need a new copy for every `N` (E0409).
 
 ### Grad
 
@@ -404,7 +406,7 @@ bad.ri:2:13: error[E0403]: matmul inner dimensions differ: 784 vs 10
 | `lex` | one token per line: `line:column`, kind, text |
 | `parse` | the AST as a tree, one node per line, children indented under their parent |
 | `sema` | the symbol table: each declaration with its kind, checked type and scope |
-| `ir` | three-address code for each tensor function specialisation |
+| `ir` | three-address code for each function the program runs: host functions with labels and jumps, constants folded; tensor functions as whole-tensor steps |
 | `ptx` | NVIDIA PTX for the kernels the IR needs (`.version 7.8`, `.target sm_89`) |
 | `run` | runs `main` on the NumPy reference backend |
 

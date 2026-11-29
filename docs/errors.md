@@ -18,6 +18,7 @@ the program `tests/diag/<code>.ri`, and `tests/diag/<code>.txt` holds its exact 
 | E0103 | Unterminated block comment | `/* outer /* inner */` |
 | E0104 | Malformed number | `1.2.3`, `1e`, `3abc` |
 | E0105 | The file has no code | an empty file, or one with only comments |
+| E0106 | Integer too large for i32 | `let n = 3000000000;` |
 
 ## Parser
 
@@ -51,6 +52,7 @@ the program `tests/diag/<code>.ri`, and `tests/diag/<code>.txt` holds its exact 
 | E0406 | Wrong arguments in a call | `scale(x)` when `scale` takes two |
 | E0407 | Returned type does not match the signature | declared `f32[2]`, returns `f32[4]` |
 | E0408 | A tensor function calls itself | `forever(x)` inside `forever` |
+| E0409 | A function calls itself with different dimensions | `grow(zeros(N + 1))` inside `fn grow<N>` |
 
 ## Gradients
 

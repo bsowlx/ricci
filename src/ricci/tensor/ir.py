@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -384,10 +383,6 @@ def format_function(fn: Function) -> str:
     lines.append(f"  return {', '.join(map(str, fn.results))}")
     lines.append("}")
     return "\n".join(lines)
-
-
-def format_functions(functions: Iterable[Function]) -> str:
-    return "\n\n".join(map(str, functions))
 
 
 def format_literal(value: float | int | bool) -> str:

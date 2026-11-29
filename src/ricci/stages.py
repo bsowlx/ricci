@@ -1,56 +1,30 @@
-"""Connect checked source specialisations to the Tensor IR and GPU emitters."""
+"""Connect checked source specialisations to the Host IR, Tensor IR and GPU emitters."""
 
 from __future__ import annotations
 
-from ricci import ast
-from ricci.checker import Checked, calls, tensor_functions
+from ricci.checker import Checked, tensor_functions
+from ricci.host import ir as host
+from ricci.host.fold import fold
+from ricci.host.lower import lower as lower_host
 from ricci.kernel import elementwise, matmul, reduction
 from ricci.kernel.ir import Kernel
 from ricci.kernel.ptx import emit
-from ricci.shapes import Dim
 from ricci.tensor import ir
-from ricci.tensor.lower import Lowerer, LowerError
+from ricci.tensor.lower import Lowerer
 
 
 class NoKernel(Exception):
     """A Tensor IR step that the GPU backend has no kernel for yet."""
 
 
-def lower(checked: Checked) -> list[ir.Function]:
-    program = checked.symbols.program
-    lowerer = Lowerer(program, checked.specialisations)
+def lower(checked: Checked) -> list[ir.Function | host.Function]:
+    """Host IR for host functions, Tensor IR for tensor functions; host code is folded."""
+    lowerer = Lowerer(checked.symbols.program, checked.specialisations)
     tensors = tensor_functions(checked.symbols)
-    functions: list[ir.Function] = []
-    seen: set[tuple[str, tuple[int, ...]]] = set()
-
-    def visit(fn: ast.Fn, dims: dict[str, int], stack: tuple[str, ...]) -> None:
-        key = fn.name, tuple(dims[n] for n in fn.dims)
-        if key in seen:
-            return
-        if fn.name in stack:
-            raise LowerError(f"recursive specialisation of `{fn.name}`", fn.span)
-        seen.add(key)
-        if fn.name in tensors:
-            function = lowerer.lower(fn.name, dims)
-            ir.verify(function)
-            functions.append(function)
-        env = {k: Dim(v) for k, v in dims.items()}
-        for call in calls(fn.body):
-            symbol = checked.symbols.bindings.get(
-                id(call.func if isinstance(call, ast.Call) else call)
-            )
-            if symbol and isinstance(symbol.declaration, ast.Fn):
-                values = checked.specialisations[id(call)]
-                visit(
-                    symbol.declaration,
-                    {k: d.substitute(env).offset for k, d in values.items()},
-                    (*stack, fn.name),
-                )
-
-    for fn in lowerer.functions.values():
-        if not fn.dims:
-            visit(fn, {}, ())
-    return functions
+    return [
+        lowerer.lower(fn.name, dims) if fn.name in tensors else fold(lower_host(checked, fn, dims))
+        for fn, dims in checked.instances
+    ]
 
 
 def _pattern(value: ir.Value, out: ir.Value) -> elementwise.Pattern:
@@ -86,14 +60,16 @@ def _kernel(op: ir.Op) -> Kernel | None:
 
 
 def tac(checked: Checked) -> str:
-    """Three-address code for every tensor function specialisation the program uses."""
-    return ir.format_functions(lower(checked))
+    """Three-address code for each function specialisation the program can run."""
+    return "\n\n".join(map(str, lower(checked)))
 
 
 def ptx(checked: Checked) -> str:
     """One PTX module with each kernel the program's Tensor IR needs, once."""
     kernels: dict[str, Kernel] = {}
     for fn in lower(checked):
+        if isinstance(fn, host.Function):
+            continue
         for op in fn.body:
             kernel = _kernel(op)
             if kernel and kernel.name not in kernels:
