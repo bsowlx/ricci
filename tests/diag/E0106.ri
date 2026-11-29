@@ -1,0 +1,4 @@
+fn main() {
+    let n = 3000000000;
+    print(n);
+}

@@ -71,6 +71,12 @@ RULES = {
 _TOKEN = re.compile("|".join(f"(?P<{kind}>{pattern})" for kind, pattern in RULES.items()))
 _COMMENT_MARK = re.compile(r"/\*|\*/")
 _NUMBER_TAIL = re.compile(r"(?:[eE][+-]|[A-Za-z_]|\.[0-9])(?:[A-Za-z0-9_]|\.[0-9])*")
+I32_MAX = 2**31 - 1
+
+
+def _fits_i32(digits: str) -> bool:
+    digits = digits.lstrip("0")
+    return len(digits) <= 10 and int(digits or "0") <= I32_MAX
 
 
 def lex(source: Source, diagnostics: Diagnostics) -> list[Token]:
@@ -100,6 +106,8 @@ def lex(source: Source, diagnostics: Diagnostics) -> list[Token]:
         elif kind in ("INT", "FLOAT") and (tail := _NUMBER_TAIL.match(text, end)):
             end = tail.end()
             error = ("E0104", "malformed number")
+        elif kind == "INT" and not _fits_i32(match[0]):
+            error = ("E0106", f"integer {match[0]} is larger than the i32 maximum {I32_MAX}")
         elif kind == "IDENT" and match[0] in KEYWORDS:
             kind = match[0].upper()
 
