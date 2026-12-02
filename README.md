@@ -1,6 +1,7 @@
 # Ricci
 
 [![CI](https://github.com/bsowlx/ricci/actions/workflows/ci.yml/badge.svg)](https://github.com/bsowlx/ricci/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/ricci)](https://pypi.org/project/ricci/)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -45,12 +46,14 @@ flowchart LR
 ## Quick start
 
 ```sh
-git clone https://github.com/bsowlx/ricci && cd ricci
-./run.sh --phase ir examples/softmax.ri
+pip install ricci
+ricci --phase ir model.ri
 ```
 
-`./run.sh --phase <phase> file.ri` runs the compiler up to that phase. The front end and both IRs
-need only Python 3.10+; running programs needs NumPy, and `gpu` needs an NVIDIA GPU.
+Or from a clone, with no install: `./run.sh --phase ir examples/softmax.ri`.
+
+`--phase <phase>` runs the compiler up to that phase. The front end and both IRs need only
+Python 3.10+; running programs needs NumPy, and `gpu` needs an NVIDIA GPU.
 
 | Phase | Prints |
 |---|---|
@@ -63,7 +66,7 @@ need only Python 3.10+; running programs needs NumPy, and `gpu` needs an NVIDIA 
 | `gpu` | the same output, with every tensor step on Ricci's own kernels |
 
 Exit code 0 means valid, 2 means the program has errors, 1 means the compiler failed.
-`./run.sh doctor` checks the driver and GPU.
+`ricci doctor` checks the driver and GPU.
 
 ## A look at the IR
 
@@ -111,5 +114,10 @@ CI runs on Linux, macOS and Windows and assembles every kernel with `ptxas`.
 
 `grad` is parsed and type-checked but not yet executed, so `examples/mlp.ri` compiles without
 training. Everything else above runs today.
+
+## The name
+
+Ricci is named after Gregorio Ricci-Curbastro, who created tensor calculus in the 1890s. Einstein
+built general relativity on it twenty years later. Ricci programs end in `.ri`.
 
 MIT licensed.

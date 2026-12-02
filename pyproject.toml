@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ricci"
-version = "0.0.1"
+version = "0.1.0"
 description = "A shape-typed tensor language whose compiler emits NVIDIA PTX directly."
 readme = "docs/pypi.md"
 requires-python = ">=3.10"
