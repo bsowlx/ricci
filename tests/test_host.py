@@ -166,6 +166,22 @@ def test_struct_fields() -> None:
     ]
 
 
+def test_consts_print_their_folded_value() -> None:
+    diagnostics = Diagnostics()
+    text = "const N = 60000; const STEPS = (N - 64) / 64; const W = zeros(3);"
+    checked = check(
+        build_ast(parse(lex(Source("t.ri", text), diagnostics), diagnostics)), diagnostics
+    )
+    assert stages.tac(checked).splitlines() == [
+        "const N: i32 = 60000",
+        "const STEPS: i32 = 936",
+        "const W: f32[3] {",
+        "  t1 = call zeros 3",
+        "  return t1",
+        "}",
+    ]
+
+
 # -- folding ----------------------------------------------------------------------
 
 

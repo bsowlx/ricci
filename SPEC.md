@@ -406,7 +406,7 @@ bad.ri:2:13: error[E0403]: matmul inner dimensions differ: 784 vs 10
 | `lex` | one token per line: `line:column`, kind, text |
 | `parse` | the AST as a tree, one node per line, children indented under their parent |
 | `sema` | the symbol table: each declaration with its kind, checked type and scope |
-| `ir` | three-address code for each function the program runs: host functions with labels and jumps, constants folded; tensor functions as whole-tensor steps |
+| `ir` | three-address code for each `const`, folded, and each function the program runs: host functions with labels and jumps, constants folded; tensor functions as whole-tensor steps |
 | `ptx` | NVIDIA PTX for the kernels the IR needs (`.version 7.8`, `.target sm_89`) |
 | `run` | runs `main` on the NumPy reference backend |
 

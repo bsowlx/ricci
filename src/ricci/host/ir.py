@@ -175,6 +175,16 @@ class Function:
         return "\n".join(lines)
 
 
+def format_const(fn: Function) -> str:
+    """A lowered `const`: one line, `const N: i32 = 59936`, once its value is folded."""
+    match fn.body:
+        case (Return(value),) if value is not None and not isinstance(value, Var):
+            return f"const {fn.name}: {fn.ret} = {_operand(value)}"
+        case _:  # a value known only at run time, such as `zeros(3)`
+            steps = str(fn).splitlines()[1:]
+            return "\n".join([f"const {fn.name}: {fn.ret} {{", *steps])
+
+
 def defined(instr: Instr) -> str | None:
     """The variable `instr` assigns, if any."""
     match instr:

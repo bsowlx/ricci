@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from ricci import ast
 from ricci.checker import Checked, tensor_functions
 from ricci.host import ir as host
 from ricci.host.fold import fold
 from ricci.host.lower import lower as lower_host
+from ricci.host.lower import lower_const
 from ricci.kernel import elementwise, matmul, reduction
 from ricci.kernel.ir import Kernel
 from ricci.kernel.ptx import emit
@@ -60,8 +62,14 @@ def _kernel(op: ir.Op) -> Kernel | None:
 
 
 def tac(checked: Checked) -> str:
-    """Three-address code for each function specialisation the program can run."""
-    return "\n\n".join(map(str, lower(checked)))
+    """Three-address code: each `const` folded, then each function specialisation the
+    program can run."""
+    consts = "\n".join(
+        host.format_const(fold(lower_const(checked, item)))
+        for item in checked.symbols.program.items
+        if isinstance(item, ast.Const)
+    )
+    return "\n\n".join(filter(None, [consts, *map(str, lower(checked))]))
 
 
 def ptx(checked: Checked) -> str:

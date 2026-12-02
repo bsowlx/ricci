@@ -28,6 +28,14 @@ def lower(checked: Checked, fn: ast.Fn, dims: dict[str, int]) -> ir.Function:
     return _Lowerer(checked, dims).function(fn)
 
 
+def lower_const(checked: Checked, const: ast.Const) -> ir.Function:
+    """`const` as a function with no parameters that returns its value."""
+    lowerer = _Lowerer(checked, {})
+    lowerer.emit(ir.Return(lowerer.expr(const.value)))
+    value = checked.types.get(id(const.value))
+    return ir.Function(const.name, (), str(value) if value else None, tuple(lowerer.body))
+
+
 class _Lowerer:
     def __init__(self, checked: Checked, dims: dict[str, int]) -> None:
         self.checked = checked
