@@ -16,9 +16,10 @@ from ricci.checker import check
 from ricci.diagnostics import Diagnostics
 from ricci.lexer import format_tokens, lex
 from ricci.parser import parse
+from ricci.runtime.cuda import CudaError
 from ricci.span import Source, Span
 
-PHASES = ("lex", "parse", "sema", "ir", "ptx", "run")
+PHASES = ("lex", "parse", "sema", "ir", "ptx", "run", "gpu")
 OK, INVALID, CRASH = 0, 2, 1
 
 
@@ -48,6 +49,9 @@ def main(argv: list[str] | None = None) -> int:
             f"ricci: --phase {args.phase} needs {missing.name}: pip install {missing.name}",
             file=sys.stderr,
         )
+        return CRASH
+    except CudaError as exc:  # no NVIDIA driver or GPU, which only `--phase gpu` needs
+        print(f"ricci: --phase {args.phase}: {exc}", file=sys.stderr)
         return CRASH
     except Exception as exc:  # a bug in the compiler, never in the program
         print(f"ricci: internal error: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -103,11 +107,17 @@ def run_phases(phase: str, source: Source, diagnostics: Diagnostics) -> str | No
         except stages.NoKernel as missing:
             diagnostics.error("E0601", str(missing), program.span)
             return None
-    if phase == "run":
-        from ricci.runtime.reference import Reference, RuntimeFault
+    from ricci.runtime.reference import Reference, RuntimeFault
 
-        try:
-            Reference(checked, print).run()
-        except RuntimeFault as fault:
-            diagnostics.error(fault.code, str(fault), fault.span)
+    try:
+        gpu = None
+        if phase == "gpu":
+            from ricci.runtime.gpu import Gpu
+
+            gpu = Gpu(checked)
+        Reference(checked, print, gpu).run()
+    except stages.NoKernel as missing:
+        diagnostics.error("E0601", str(missing), program.span)
+    except RuntimeFault as fault:
+        diagnostics.error(fault.code, str(fault), fault.span)
     return None

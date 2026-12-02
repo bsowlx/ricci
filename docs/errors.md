@@ -61,13 +61,13 @@ the program `tests/diag/<code>.ri`, and `tests/diag/<code>.txt` holds its exact 
 | E0501 | `grad` needs a function returning a scalar `f32` | `grad double(x) wrt x` with `double` returning `f32[3]` |
 | E0502 | The target cannot be differentiated | `wrt n` with `n: i32` |
 
-## GPU backend (`--phase ptx`)
+## GPU backend (`--phase ptx` and `gpu`)
 
 | Code | Error | Example |
 |---|---|---|
 | E0601 | No GPU kernel for an operation yet | `x.T` in a tensor function |
 
-## Runtime (`--phase run`)
+## Runtime (`--phase run` and `gpu`)
 
 | Code | Error | Example |
 |---|---|---|

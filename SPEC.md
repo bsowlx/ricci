@@ -409,6 +409,7 @@ bad.ri:2:13: error[E0403]: matmul inner dimensions differ: 784 vs 10
 | `ir` | three-address code for each `const`, folded, and each function the program runs: host functions with labels and jumps, constants folded; tensor functions as whole-tensor steps |
 | `ptx` | NVIDIA PTX for the kernels the IR needs (`.version 7.8`, `.target sm_89`) |
 | `run` | runs `main` on the NumPy reference backend |
+| `gpu` | runs `main` the same way, with each tensor function step launched as our own PTX kernel on the GPU; data-only steps (reshape, transpose, slice) stay on the host |
 
 The exit code is 0 for a valid program, 2 for a program with errors (printed to standard error),
 and 1 only if the compiler itself fails. `ricci doctor` checks the GPU.
