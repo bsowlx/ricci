@@ -5,6 +5,8 @@ import pytest
 
 from ricci import __version__
 from ricci.cli import PHASES, main
+from ricci.runtime import gpu
+from ricci.runtime.cuda import DriverNotFound
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
@@ -106,7 +108,9 @@ def test_missing_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert "cannot read the file" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("phase", PHASES)
+@pytest.mark.parametrize(
+    "phase", [pytest.param(p, marks=pytest.mark.gpu) if p == "gpu" else p for p in PHASES]
+)
 @pytest.mark.parametrize(
     "content",
     [
@@ -126,6 +130,17 @@ def test_never_crashes(
     path.write_bytes(content)
     assert main(["--phase", phase, str(path)]) in (0, 2)
     assert "Traceback" not in capsys.readouterr().err
+
+
+def test_gpu_without_driver_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def missing() -> None:
+        raise DriverNotFound("no NVIDIA driver found")
+
+    monkeypatch.setattr(gpu, "Driver", missing)
+    assert main(["--phase", "gpu", str(EXAMPLES / "softmax.ri")]) == 1
+    assert capsys.readouterr().err == "ricci: --phase gpu: no NVIDIA driver found\n"
 
 
 def test_compiler_bug_exits_1(
