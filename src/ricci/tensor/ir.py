@@ -148,12 +148,13 @@ class OneHot:
 
 @dataclass(frozen=True, slots=True)
 class Slice:
-    """`size` rows of `a` from row `start`, an i32 known only at run time."""
+    """Take `size` consecutive elements along `axis` from the runtime index `start`."""
 
     out: Value
     a: Value
     start: Value
     size: int
+    axis: int = 0
 
 
 Op = Const | Unary | Binary | Reduce | Matmul | Transpose | Reshape | Cast | OneHot | Slice
@@ -258,11 +259,13 @@ def infer(op: Op) -> TensorType:
             if depth < 1:
                 raise IRError(f"`one_hot` depth must be positive, got {depth}")
             return TensorType("f32", (a.type.shape[0], depth))
-        case Slice(_, a, start, size):
+        case Slice(_, a, start, size, axis):
             _expect(start, "slice start", 0, "i32")
-            if a.type.rank == 0 or not 0 < size <= a.type.shape[0]:
-                raise IRError(f"cannot take {size} rows of {a.type}")
-            return TensorType(a.type.elem, (size, *a.type.shape[1:]))
+            if not 0 <= axis < a.type.rank:
+                raise IRError(f"`slice` axis {axis} is out of range for {a.type}")
+            check_shape((size,))
+            shape = a.type.shape
+            return TensorType(a.type.elem, (*shape[:axis], size, *shape[axis + 1 :]))
 
 
 def broadcast(s: Shape, t: Shape) -> Shape | None:
@@ -345,8 +348,8 @@ class Builder:
     def one_hot(self, a: Value, depth: int) -> Value:
         return self._add(OneHot(_PENDING, a, depth))
 
-    def slice(self, a: Value, start: Value, size: int) -> Value:
-        return self._add(Slice(_PENDING, a, start, size))
+    def slice(self, a: Value, start: Value, size: int, axis: int = 0) -> Value:
+        return self._add(Slice(_PENDING, a, start, size, axis))
 
     def build(self, *results: Value) -> Function:
         function = Function(self.name, tuple(self._params), tuple(self._body), results)
@@ -395,6 +398,8 @@ def _format_step(op: Op) -> str:
             args = [format_literal(value)]
         case Reduce(_, _, a, axis):
             args = [a.name] if axis is None else [a.name, f"axis {axis}"]
+        case Slice(_, a, start, _, axis) if axis:
+            args = [a.name, start.name, f"axis {axis}"]
         case OneHot(_, a, depth):
             args = [a.name, str(depth)]
         case _:

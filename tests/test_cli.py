@@ -53,6 +53,46 @@ def test_specialised_at_the_call(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert "fn combine[N=3]" in ir and "sub y, x" in ir
 
 
+def test_zero_padded_integers(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    zeros = "0" * 5000
+    src = tmp_path / "padded.ri"
+    src.write_text(
+        f"fn f<N>(x: f32[{zeros}2*N, {zeros}3]) -> i32 {{ {zeros} }} const max = {zeros}2147483647;"
+    )
+    assert main(["--phase", "parse", str(src)]) == 0
+    out = capsys.readouterr()
+    assert out.err == ""
+    assert "param x: f32[2 * N, 3]" in out.out
+    assert "block\n      0\n" in out.out
+    assert "const max\n    2147483647\n" in out.out
+
+
+@pytest.mark.parametrize(
+    ("shape", "indices", "result"),
+    [
+        ("2", "0", "f32"),
+        ("2, 3", "i", "f32[3]"),
+        ("2, 3", "i, j", "f32"),
+        ("2, 3", "i, j .. j + 2", "f32[2]"),
+        ("2, 3", "i .. i + 2, j", "f32[2]"),
+        ("2, 3", "i .. i + 2, j .. j + 1", "f32[2, 1]"),
+    ],
+)
+def test_tensor_index_ir(
+    shape: str, indices: str, result: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = tmp_path / "index.ri"
+    src.write_text(f"fn f(x: f32[{shape}], i: i32, j: i32) -> {result} {{ x[{indices}] }}")
+    assert main(["--phase", "ir", str(src)]) == 0
+    out = capsys.readouterr()
+    assert out.err == ""
+    lines = out.out.splitlines()
+    assert lines[-3].endswith(f" : {result}")
+    assert lines[-2].strip() == "return " + lines[-3].split()[0]
+    if indices.startswith("i ..") and "," in indices:
+        assert ", j, axis 1" in out.out
+
+
 def test_mlp_kernels(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--phase", "ptx", str(EXAMPLES / "mlp.ri")]) == 0
     ptx = capsys.readouterr().out

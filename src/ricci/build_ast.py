@@ -11,17 +11,21 @@ def _name(t: Tree) -> str:
     return t.token("IDENT").text
 
 
+def _int_value(token: Token) -> int:
+    return int(token.text.lstrip("0") or "0")
+
+
 def _dim(t: Tree) -> ast.Dim:
     parts = t.branches
     match t.kind:
         case "dim_int":
-            return ast.DimInt(int(t.token("INT").text), t.span)
+            return ast.DimInt(_int_value(t.token("INT")), t.span)
         case "dim_name":
             return ast.DimName(_name(t), t.span)
         case "dim_group":
             return _dim(parts[0])
         case "dim_scale":
-            return ast.DimScale(int(t.token("INT").text), _dim(parts[0]), t.span)
+            return ast.DimScale(_int_value(t.token("INT")), _dim(parts[0]), t.span)
         case "dim_binary":
             op = "+" if t.children[1].kind == "PLUS" else "-"
             return ast.DimBinary(op, _dim(parts[0]), _dim(parts[1]), t.span)
@@ -69,7 +73,7 @@ def _expr(t: Tree) -> ast.Expr:
             token = next(t.tokens())
             match token.kind:
                 case "INT":
-                    return ast.IntLit(int(token.text), span)
+                    return ast.IntLit(_int_value(token), span)
                 case "FLOAT":
                     return ast.FloatLit(float(token.text), span)
                 case "STRING":
