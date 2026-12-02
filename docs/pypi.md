@@ -1,6 +1,6 @@
 # Ricci
 
-**Ricci** is a tensor language where shape bugs are compile errors, gradients are a compiler pass, and GPU kernels are emitted straight as NVIDIA PTX, with no LLVM and no nvcc.
+**Ricci** is a tensor language where shape bugs are compile errors and GPU kernels are emitted straight as NVIDIA PTX, with no LLVM and no nvcc.
 
 It is named after Gregorio Ricci-Curbastro, who invented tensor calculus. Ricci programs end in `.ri`.
 
