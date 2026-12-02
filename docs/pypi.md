@@ -22,6 +22,7 @@ ricci --phase sema examples/softmax.ri    # the symbol table, with checked shape
 ricci --phase ir examples/softmax.ri      # three-address code
 ricci --phase ptx examples/softmax.ri     # NVIDIA PTX
 ricci --phase run examples/softmax.ri     # run main on the NumPy reference backend
+ricci --phase gpu examples/softmax.ri     # the same, with tensor functions on our PTX kernels
 ricci doctor
 ```
 

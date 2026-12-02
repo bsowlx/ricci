@@ -29,7 +29,8 @@ def lower(checked: Checked) -> list[ir.Function | host.Function]:
     ]
 
 
-def _pattern(value: ir.Value, out: ir.Value) -> elementwise.Pattern:
+def pattern(value: ir.Value, out: ir.Value) -> elementwise.Pattern:
+    """How `value` lines up with the step's result `out` in an elementwise kernel."""
     shape = value.type.shape
     if shape == out.type.shape:
         return "full"
@@ -40,7 +41,8 @@ def _pattern(value: ir.Value, out: ir.Value) -> elementwise.Pattern:
     return "row"
 
 
-def _kernel(op: ir.Op) -> Kernel | None:
+def kernel_for(op: ir.Op) -> Kernel | None:
+    """The kernel that runs `op` on the GPU; None for steps that need none."""
     if isinstance(op, (ir.Reshape, ir.Const)):
         return None  # Metadata and constant buffers require no GPU entry point.
     if isinstance(op, ir.OneHot):
@@ -57,7 +59,7 @@ def _kernel(op: ir.Op) -> Kernel | None:
         if isinstance(op, ir.Binary):
             name = {"maximum": "max", "minimum": "min"}.get(op.op, op.op)
             if name in ("add", "sub", "mul", "div", "min", "max"):
-                return elementwise.binary(name, _pattern(op.a, op.out), _pattern(op.b, op.out))
+                return elementwise.binary(name, pattern(op.a, op.out), pattern(op.b, op.out))
     raise NoKernel(f"no GPU kernel for `{ir.opname(op)}` on {op.out.type} yet")
 
 
@@ -79,7 +81,7 @@ def ptx(checked: Checked) -> str:
         if isinstance(fn, host.Function):
             continue
         for op in fn.body:
-            kernel = _kernel(op)
+            kernel = kernel_for(op)
             if kernel and kernel.name not in kernels:
                 kernels[kernel.name] = kernel
     return emit(list(kernels.values()))

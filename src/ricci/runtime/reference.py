@@ -7,12 +7,15 @@ import struct
 from collections import ChainMap
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
 from ricci import ast
-from ricci.checker import Checked
+from ricci.checker import Checked, tensor_functions
+
+if TYPE_CHECKING:
+    from ricci.runtime.gpu import Gpu
 from ricci.shapes import Dim
 from ricci.span import Span
 
@@ -72,9 +75,13 @@ def _mnist(path: str, count: int, images: bool, span: Span) -> Any:
 
 
 class Reference:
-    def __init__(self, checked: Checked, output: Callable[[str], None]):
+    """Runs `main`; with `gpu`, tensor functions run on the GPU and the rest here."""
+
+    def __init__(self, checked: Checked, output: Callable[[str], None], gpu: Gpu | None = None):
         self.checked = checked
         self.output = output
+        self.gpu = gpu
+        self.tensors = tensor_functions(checked.symbols)
         self.random = np.random.default_rng(0)
         self.globals: Env = ChainMap()
         self.functions = {f.name: f for f in checked.symbols.program.items if isinstance(f, ast.Fn)}
@@ -88,6 +95,8 @@ class Reference:
             self.function(main, {}, {})
 
     def function(self, fn: ast.Fn, args: dict[str, Any], dims: dict[str, int]) -> Any:
+        if self.gpu and fn.name in self.tensors:
+            return self.gpu.call(fn, args, dims)
         try:
             return self.block(fn.body, self.globals.new_child({**dims, **args}), dims)
         except _Return as ret:
