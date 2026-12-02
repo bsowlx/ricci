@@ -1,29 +1,51 @@
 # Ricci
 
-**Ricci** is a tensor language where shape bugs are compile errors and GPU kernels are emitted straight as NVIDIA PTX, with no LLVM and no nvcc.
+**A tensor language where shape bugs are compile errors, and kernels go straight to NVIDIA PTX.**
+No LLVM, no nvcc: the compiler writes GPU assembly itself and loads it through the CUDA driver.
 
-It is named after Gregorio Ricci-Curbastro, who invented tensor calculus. Ricci programs end in `.ri`.
+```sh
+pip install ricci
+```
+
+Save this as `model.ri`:
 
 ```rust
-fn forward<B>(p: Params, x: f32[B, 784]) -> f32[B, 10] {
-    let h = relu(x @ p.w1 + p.b1);   // shapes are checked at compile time
-    h @ p.w2 + p.b2
+fn softmax_rows<N, D>(x: f32[N, D]) -> f32[N, D] {
+    let e = exp(x - max(x, axis: 1, keep: true));
+    e / sum(e, axis: 1, keep: true)
+}
+
+fn main() {
+    let x = randn(4, 10);
+    print(softmax_rows(x));
 }
 ```
 
-## Status
-
-The CLI runs the compiler up to a phase and prints that phase's output.
+Then run the compiler up to any phase:
 
 ```sh
-ricci --phase lex examples/softmax.ri     # tokens
-ricci --phase parse examples/softmax.ri   # the AST
-ricci --phase sema examples/softmax.ri    # the symbol table, with checked shapes
-ricci --phase ir examples/softmax.ri      # three-address code
-ricci --phase ptx examples/softmax.ri     # NVIDIA PTX
-ricci --phase run examples/softmax.ri     # run main on the NumPy reference backend
-ricci --phase gpu examples/softmax.ri     # the same, with tensor functions on our PTX kernels
-ricci doctor
+ricci --phase lex model.ri     # tokens
+ricci --phase parse model.ri   # the AST
+ricci --phase sema model.ri    # the symbol table, with checked shapes
+ricci --phase ir model.ri      # three-address code, one copy per shape: softmax_rows[N=4, D=10]
+ricci --phase ptx model.ri     # the NVIDIA PTX the program needs
+ricci --phase run model.ri     # run it on NumPy
+ricci --phase gpu model.ri     # run it with every tensor step on Ricci's own kernels
+ricci doctor                   # check the NVIDIA driver and GPU
 ```
 
-Errors go to standard error, one per line, and the exit code is 2.
+Get a dimension wrong and the program never starts:
+
+```
+bad.ri:2:13: error[E0403]: matmul inner dimensions differ: 784 vs 10
+```
+
+Errors print one per line and exit with code 2. Every error code is listed in
+[docs/errors.md](https://github.com/bsowlx/ricci/blob/main/docs/errors.md).
+
+The front end and both IRs need only Python 3.10+. Running programs needs NumPy, which installs
+with the package, and `gpu` needs an NVIDIA GPU.
+
+Source, spec and design: [github.com/bsowlx/ricci](https://github.com/bsowlx/ricci).
+
+Named after Gregorio Ricci-Curbastro, who created tensor calculus.
