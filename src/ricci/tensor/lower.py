@@ -222,8 +222,20 @@ class Lowerer:
             case ast.Cast(value, to):
                 a = self._tensor(b, value, frame)
                 return a if a.type.elem == to else b.cast(a, to)
-            case ast.Index(target, (ast.Slice(start, stop),)) if stop is not None:
-                return self._slice(b, target, start, stop, e.span, frame)
+            case ast.Index(target, items):
+                value = self._tensor(b, target, frame)
+                axis = 0
+                for item in items:
+                    start = self._tensor(b, item.start, frame)
+                    if item.stop is None:
+                        shape = value.type.shape
+                        value = b.slice(value, start, 1, axis)
+                        value = b.reshape(value, shape[:axis] + shape[axis + 1 :])
+                    else:
+                        size = self._slice_size(item.start, item.stop, item.span, frame)
+                        value = b.slice(value, start, size, axis)
+                        axis += 1
+                return value
             case ast.StructLit(name, fields):
                 self._struct(name, e.span)
                 return StructValue(name, {f.name: self._expr(b, f.value, frame) for f in fields})
@@ -243,22 +255,12 @@ class Lowerer:
             return b.const(self._const(name))
         raise LowerError(f"`{name}` is not a value here", span)
 
-    def _slice(
-        self,
-        b: Builder,
-        target: ast.Expr,
-        start: ast.Expr,
-        stop: ast.Expr,
-        span: Span,
-        frame: _Frame,
-    ) -> Value:
-        """`x[a .. b]`: `b - a` must come to a number, such as `(i + 64) - i`."""
+    def _slice_size(self, start: ast.Expr, stop: ast.Expr, span: Span, frame: _Frame) -> int:
         begin, end = self._linear(start, frame), self._linear(stop, frame)
         size = end - begin if begin is not None and end is not None else None
         if size is None or size.terms:
             raise LowerError("the length of a slice must be a constant", span)
-        x, i = self._tensor(b, target, frame), self._tensor(b, start, frame)
-        return b.slice(x, i, size.offset)
+        return size.offset
 
     # -- calls ----------------------------------------------------------------------
 

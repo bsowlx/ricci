@@ -148,8 +148,12 @@ def test_shape_errors(step: str, message: str) -> None:
 def test_slice_bounds() -> None:
     f = Builder("f")
     x, i = f.param("x", "f32", (64, 10)), f.param("i", "i32")
-    with pytest.raises(IRError, match="cannot take 65 rows of f32"):
-        f.slice(x, i, 65)
+    # Bounds are checked at runtime. Only the axis and result shape must be valid IR.
+    assert f.slice(x, i, 65).type == TensorType("f32", (65, 10))
+    with pytest.raises(IRError, match="axis 2 is out of range"):
+        f.slice(x, i, 1, axis=2)
+    with pytest.raises(IRError, match="dimensions must be positive"):
+        f.slice(x, i, 0)
 
 
 F32 = TensorType("f32", (4,))
