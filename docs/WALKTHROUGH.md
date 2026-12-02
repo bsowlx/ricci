@@ -69,4 +69,4 @@ The empty file produces E0105 at 1:1. The garbage file produces E0101 at 1:1 and
 
 For the keyword question, start with the spelling and grammar in [SPEC.md](../SPEC.md). Add the spelling to `KEYWORDS` in the lexer and test both the keyword and an identifier with that prefix. If it introduces syntax, trace one example through the parser, AST construction and the phase that gives it meaning.
 
-If asked about current limits, IR is emitted per concrete function instance. A file containing only a constant or an uncalled generic function can exit 0 with empty IR. A running backend is optional for bonus credit. The softmax reference run uses NumPy, while `--phase ptx` prints GPU code.
+If asked about current limits, IR is emitted per concrete function instance. Each `const` prints with its folded value. A generic function that nothing calls prints no IR, because no call fixes its dimensions, as with C++ templates. A running backend is optional for bonus credit. The softmax reference run uses NumPy, while `--phase ptx` prints GPU code.

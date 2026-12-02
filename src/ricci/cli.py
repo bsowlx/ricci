@@ -43,6 +43,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return compile_file(args.phase, args.file)
+    except ModuleNotFoundError as missing:  # NumPy, which only `--phase run` needs
+        print(
+            f"ricci: --phase {args.phase} needs {missing.name}: pip install {missing.name}",
+            file=sys.stderr,
+        )
+        return CRASH
     except Exception as exc:  # a bug in the compiler, never in the program
         print(f"ricci: internal error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return CRASH

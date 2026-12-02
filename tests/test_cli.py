@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -138,6 +139,15 @@ def test_compiler_bug_exits_1(
     path.write_text("fn main() {}")
     assert main(["--phase", "lex", str(path)]) == 1
     assert capsys.readouterr().err == "ricci: internal error: KeyError: 'oops'\n"
+
+
+def test_run_without_numpy_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    monkeypatch.delitem(sys.modules, "ricci.runtime.reference", raising=False)
+    assert main(["--phase", "run", str(EXAMPLES / "softmax.ri")]) == 1
+    assert capsys.readouterr().err == "ricci: --phase run needs numpy: pip install numpy\n"
 
 
 @pytest.mark.gpu

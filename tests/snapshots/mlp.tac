@@ -1,3 +1,7 @@
+const H: i32 = 128
+const BATCH: i32 = 64
+const N_TRAIN: i32 = 60000
+
 fn main() {
   xs = call load_mnist_images "data/train", 60000
   ys = call load_mnist_labels "data/train", 60000
