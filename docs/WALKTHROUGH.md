@@ -1,19 +1,20 @@
-# Ricci demo rehearsal
+# Ricci walkthrough
 
-Run the commands from the repository root in the prepared environment. Before the Zoom slot, open the terminal, GitHub source and docs. Both members need to speak and answer questions individually. The checklist asks for the last repository push on December 6.
+A tour of every phase, run from the repository root. Print the exit code after each command; a pipe to `head` or `less` hides it.
 
-## Prepare three .src files
+## Setup
 
 ```sh
 demo=$(mktemp -d)
 printf '%s\n' 'fn main() { print(2 + 3 * 4); }' > "$demo/easy.src"
 touch "$demo/empty.src"
 printf '%s\n' '$?' > "$demo/garbage.src"
+./run.sh doctor
 ```
 
-## Rehearse each phase
+`doctor` checks the NVIDIA driver and GPU and runs one PTX kernel.
 
-Use the phase and path in each cell with `./run.sh --phase`. Print the exit code immediately after each invocation. A pipe to `head` or `less` can hide the compiler's exit status.
+## Each phase
 
 ```sh
 ./run.sh --phase lex "$demo/easy.src"
@@ -22,51 +23,58 @@ echo $?
 
 | Phase | Easy · exit 0 | Medium · exit 0 | Error · exit 2 |
 | --- | --- | --- | --- |
-| `lex` | `"$demo/easy.src"` starts with `1:1 FN fn`. Point out line, column, kind and text. | `tests/parser/sample.ri` contains `->`, a float literal and `@`. Find their tokens. | `tests/diag/E0101.ri` reports both unknown characters, one per line. |
-| `parse` | `"$demo/easy.src"` prints the parse tree with every token, then the AST; both put `binary *` under `binary +`. | `tests/parser/sample.ri` puts unary minus inside matmul, then adds `k`. | `tests/diag/E0201.ri` reports the two missing expressions. |
-| `sema` | `"$demo/easy.src"` lists `main` as a global function. | `examples/softmax.ri` shows the generic dimensions and the tensor parameter in the symbol table. | `tests/diag/E0403.ri` reports incompatible inner dimensions. Run the three cases below for the viva. |
-| `ir` | `"$demo/easy.src"` emits `call print 14`. The compiler already evaluated the arithmetic. | `examples/softmax.ri` specialises `N=4, D=10`. The reshape to `f32[4, 1]` lets one row maximum broadcast across ten columns. | `tests/diag/E0403.ri` stops at semantic analysis and prints the error before any IR. |
+| `lex` | `"$demo/easy.src"` starts with `1:1 FN fn`: line, column, kind and text. | `tests/parser/sample.ri` contains `->`, a float literal and `@`. | `tests/diag/E0101.ri` reports both unknown characters, one per line. |
+| `parse` | `"$demo/easy.src"` prints the parse tree with every token, then the AST; both put `binary *` under `binary +`. | `tests/parser/sample.ri` puts unary minus inside matmul, then adds `k`. | `tests/parser/four.ri` reports four syntax errors in one run. |
+| `sema` | `"$demo/easy.src"` lists `main` as a global function. | `examples/softmax.ri` shows the generic dimensions and the tensor parameter. | `tests/diag/E0403.ri` reports incompatible inner dimensions. |
+| `ir` | `"$demo/easy.src"` emits `call print 14`: the arithmetic is done at compile time. | `examples/loop.ri` writes the loop as labels and jumps, folds `N * 2` to `8` and drops the `if debug` branch. | `tests/diag/E0403.ri` stops at semantic analysis, before any IR. |
 
-## Three one-line errors
+## Errors
 
-Open [the error catalogue](errors.md) on GitHub first. Run each command, show the source position and explain the failing rule.
-
-```sh
-./run.sh --phase sema tests/diag/E0301.ri
-echo $?
-./run.sh --phase sema tests/diag/E0303.ri
-echo $?
-./run.sh --phase sema tests/diag/E0403.ri
-echo $?
-```
-
-- **E0301**, line 2, column 13. No scope declares `y`.
-- **E0303**, line 3, column 5. Assignment to `x` needs a mutable declaration.
-- **E0403**, line 2, column 13. The left matrix has 784 columns and the right matrix has 10 rows.
-
-## Unseen files and exit codes
+Each error is one line with its position and code; [errors.md](errors.md) lists every code.
 
 ```sh
-./run.sh --phase ir "$demo/empty.src"
-echo $?
-./run.sh --phase ir "$demo/garbage.src"
-echo $?
+./run.sh --phase sema tests/diag/E0301.ri   # 2:13, no scope declares `y`
+./run.sh --phase sema tests/diag/E0303.ri   # 3:5, `x` is not declared `mut`
+./run.sh --phase sema tests/diag/E0403.ri   # 2:13, 784 columns against 10 rows
+./run.sh --phase ir "$demo/empty.src"       # E0105 at 1:1
+./run.sh --phase ir "$demo/garbage.src"     # E0101 at 1:1 and 1:2
 ```
 
-The empty file produces E0105 at 1:1. The garbage file produces E0101 at 1:1 and 1:2. Both leave stdout empty and exit 2. For an examiner's file, use its actual path and the requested phase, then run `echo $?`. Exit 0 means the requested phase succeeded. Exit 2 means a source error: read its location and code. Exit 1 means the compiler failed: keep the input and output, and acknowledge the failure. A successful lexer run says only that the tokens are valid.
+All exit 2 with nothing on stdout. Exit 0 means the phase succeeded, 2 means the program has errors, 1 means the compiler failed. For a new input, run it unchanged with the requested phase, then `echo $?`.
 
-## Ten minutes on screen
+## IR
+
+```sh
+./run.sh --phase ir examples/softmax.ri
+```
+
+`softmax_rows` gets one copy for `N=4, D=10`. In `t3 = sub x, t2 : f32[4, 10]`, `t2` is each row's maximum reshaped to `f32[4, 1]`, which stretches across the ten columns. Subtracting it keeps `exp` from overflowing.
+
+## GPU
+
+```sh
+./run.sh --phase run examples/softmax.ri   # NumPy
+./run.sh --phase gpu examples/softmax.ri   # our PTX kernels
+./run.sh --phase ptx examples/softmax.ri   # the kernels themselves
+```
+
+Both runs print the same matrix up to float32 rounding. Each arithmetic step of the IR is one kernel: `max_f32_row`, `sub_f32_full_col`, `exp_f32`, `sum_f32_row`, `div_f32_full_col`. Reshapes stay on the host.
+
+## Ten minutes
 
 | Time | Show |
 | --- | --- |
-| 0–1 | Introduce Ricci as a tensor language that checks shapes before execution. Show the small source file. Disclose any relevant limitation up front. |
-| 1–2 | Run the lexer and read one token aloud. |
-| 2–4 | Run the parser on the same file and explain why multiplication nests inside addition. |
-| 4–6 | Open the catalogue and run the three semantic errors. |
-| 6–8 | Show the folded `call print 14`, then explain one line of softmax IR. |
-| 8–9 | Run the examiner's input unchanged. Be ready for two unseen tests. |
-| 9–10 | Both members answer code and AI questions. Use [AI_USAGE.md](AI_USAGE.md) to rehearse the two source walkthroughs. |
+| 0–1 | Ricci checks tensor shapes before anything runs. Show `easy.src` and state the limit: `grad` is checked but not executed. |
+| 1–2 | `lex`: read one token aloud. |
+| 2–4 | `parse`: the parse tree, then the AST; why `*` nests under `+`; `four.ri` for recovery. |
+| 4–6 | [errors.md](errors.md) and the three semantic errors. |
+| 6–8 | `ir`: `call print 14`, `loop.ri`, one line of softmax. |
+| 8–9 | New inputs, run unchanged. |
+| 9–10 | `--phase gpu` against `--phase run`, then questions. |
 
-For the keyword question, start with the spelling and grammar in [SPEC.md](../SPEC.md). Add the spelling to `KEYWORDS` in the lexer and test both the keyword and an identifier with that prefix. If it introduces syntax, trace one example through the parser, AST construction and the phase that gives it meaning.
+## Questions
 
-If asked about current limits, IR is emitted per concrete function instance. Each `const` prints with its folded value. A generic function that nothing calls prints no IR, because no call fixes its dimensions, as with C++ templates. `--phase run` runs everything on NumPy. `--phase gpu` runs the same program with each tensor step on our own PTX kernels: compare the two on `examples/softmax.ri`. `grad` is not implemented, so `mlp.ri` does not train.
+- **Which file checks that a name was declared?** `names.py`: `bind` calls `Scope.lookup`, which walks the scope chain outward; nothing found is E0301.
+- **Adding a keyword?** The spelling and grammar in [SPEC.md](../SPEC.md), then `KEYWORDS` in `lexer.py`, a parser method, an AST node in `ast.py` and `build_ast.py`, its meaning in `names.py` and `checker.py`, its IR in `host/lower.py`, and a test at each step.
+- **Limits?** IR is emitted per concrete instance, so a generic function nothing calls prints no IR, as with C++ templates. `grad` is not executed, so `examples/mlp.ri` does not train.
+- **AI use?** See [AI_USAGE.md](AI_USAGE.md), including the two files each of us walks through.

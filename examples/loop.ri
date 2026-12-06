@@ -1,0 +1,15 @@
+// loop.ri: host code that the IR folds: N * 2 becomes 8 and the `if debug` branch disappears.
+
+const N: i32 = 4;
+
+fn main() {
+    let debug = false;
+    let mut total = 0;
+    for i in 0 .. N * 2 {
+        total = total + i;
+    }
+    if debug {
+        print(999);
+    }
+    print(total);
+}
