@@ -25,7 +25,7 @@ Then run the compiler up to any phase:
 
 ```sh
 ricci --phase lex model.ri     # tokens
-ricci --phase parse model.ri   # the AST
+ricci --phase parse model.ri   # the parse tree, then the AST
 ricci --phase sema model.ri    # the symbol table, with checked shapes
 ricci --phase ir model.ri      # three-address code, one copy per shape: softmax_rows[N=4, D=10]
 ricci --phase ptx model.ri     # the NVIDIA PTX the program needs

@@ -15,7 +15,7 @@ from ricci.build_ast import build_ast
 from ricci.checker import check
 from ricci.diagnostics import Diagnostics
 from ricci.lexer import format_tokens, lex
-from ricci.parser import parse
+from ricci.parser import format_tree, parse
 from ricci.runtime.cuda import CudaError
 from ricci.span import Source, Span
 
@@ -93,7 +93,7 @@ def run_phases(phase: str, source: Source, diagnostics: Diagnostics) -> str | No
         return None
     program = build_ast(tree)
     if phase == "parse":
-        return ast.tree(program)
+        return f"{format_tree(tree)}\n\n{ast.tree(program)}"
     checked = check(program, diagnostics)
     if diagnostics:
         return None

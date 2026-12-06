@@ -75,6 +75,13 @@ def parse(tokens: Sequence[Token], diagnostics: Diagnostics) -> Tree:
     return _Parser(tokens, diagnostics).program()
 
 
+def format_tree(tree: Tree | Token, indent: str = "") -> str:
+    """The parse tree with every token: one rule or token per line, children indented."""
+    if isinstance(tree, Token):
+        return f"{indent}{tree.kind} {tree.text}".rstrip()
+    return "\n".join([indent + tree.kind, *(format_tree(c, indent + "  ") for c in tree.children)])
+
+
 class _Parser:
     def __init__(self, tokens: Sequence[Token], diagnostics: Diagnostics):
         self.tokens = tokens

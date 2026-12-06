@@ -1,4 +1,61 @@
 program
+  fn
+    FN fn
+    IDENT scale
+    dim_params
+      LT <
+      IDENT N
+      GT >
+    params
+      LPAREN (
+      param
+        IDENT x
+        COLON :
+        tensor_type
+          F32 f32
+          shape
+            LBRACKET [
+            dim_name
+              IDENT N
+            RBRACKET ]
+      RPAREN )
+    ARROW ->
+    tensor_type
+      F32 f32
+      shape
+        LBRACKET [
+        dim_name
+          IDENT N
+        RBRACKET ]
+    block
+      LBRACE {
+      let
+        LET let
+        IDENT k
+        COLON :
+        scalar_type
+          F32 f32
+        EQ =
+        literal
+          FLOAT 2.0
+        SEMI ;
+      tail
+        binary
+          binary
+            unary
+              MINUS -
+              name
+                IDENT x
+            AT @
+            name
+              IDENT x
+          PLUS +
+          name
+            IDENT k
+      RBRACE }
+  EOF
+
+program
   fn scale<N> -> f32[N]
     param x: f32[N]
     block

@@ -23,7 +23,7 @@ echo $?
 | Phase | Easy · exit 0 | Medium · exit 0 | Error · exit 2 |
 | --- | --- | --- | --- |
 | `lex` | `"$demo/easy.src"` starts with `1:1 FN fn`. Point out line, column, kind and text. | `tests/parser/sample.ri` contains `->`, a float literal and `@`. Find their tokens. | `tests/diag/E0101.ri` reports both unknown characters, one per line. |
-| `parse` | `"$demo/easy.src"` puts `binary *` under `binary +`. | `tests/parser/sample.ri` puts unary minus inside matmul, then adds `k`. | `tests/diag/E0201.ri` reports the two missing expressions. |
+| `parse` | `"$demo/easy.src"` prints the parse tree with every token, then the AST; both put `binary *` under `binary +`. | `tests/parser/sample.ri` puts unary minus inside matmul, then adds `k`. | `tests/diag/E0201.ri` reports the two missing expressions. |
 | `sema` | `"$demo/easy.src"` lists `main` as a global function. | `examples/softmax.ri` shows the generic dimensions and the tensor parameter in the symbol table. | `tests/diag/E0403.ri` reports incompatible inner dimensions. Run the three cases below for the viva. |
 | `ir` | `"$demo/easy.src"` emits `call print 14`. The compiler already evaluated the arithmetic. | `examples/softmax.ri` specialises `N=4, D=10`. The reshape to `f32[4, 1]` lets one row maximum broadcast across ten columns. | `tests/diag/E0403.ri` stops at semantic analysis and prints the error before any IR. |
 
