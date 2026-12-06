@@ -58,7 +58,7 @@ Python 3.10+; running programs needs NumPy, and `gpu` needs an NVIDIA GPU.
 | Phase | Prints |
 |---|---|
 | `lex` | tokens with line and column |
-| `parse` | the AST, operators nested by precedence |
+| `parse` | the parse tree with every token, then the AST |
 | `sema` | the symbol table with checked shapes |
 | `ir` | three-address code for host and tensor functions |
 | `ptx` | the GPU assembly the program needs |

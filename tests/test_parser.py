@@ -7,7 +7,7 @@ from ricci.build_ast import build_ast
 from ricci.cli import main
 from ricci.diagnostics import Diagnostics
 from ricci.lexer import lex
-from ricci.parser import Tree, parse
+from ricci.parser import Tree, format_tree, parse
 from ricci.span import Source
 from snapshot import check_snapshot
 
@@ -51,6 +51,22 @@ def test_precedence(source: str, expected: str) -> None:
     item = program_for(f"const result = {source};").items[0]
     assert isinstance(item, ast.Const)
     assert ast.source(item.value) == expected
+
+
+def test_parse_tree_keeps_every_token() -> None:
+    tree = format_tree(tree_for("const x = 2 + 3 * 4;", Diagnostics()))
+    assert tree.splitlines()[:8] == [
+        "program",
+        "  const",
+        "    CONST const",
+        "    IDENT x",
+        "    EQ =",
+        "    binary",
+        "      literal",
+        "        INT 2",
+    ]
+    assert "      binary\n        literal\n          INT 3\n        STAR *" in tree
+    assert tree.endswith("    SEMI ;\n  EOF")
 
 
 def test_tree_snapshot(capsys: pytest.CaptureFixture[str]) -> None:

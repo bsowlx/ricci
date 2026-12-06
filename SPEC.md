@@ -404,7 +404,7 @@ bad.ri:2:13: error[E0403]: matmul inner dimensions differ: 784 vs 10
 | Phase | Output |
 |---|---|
 | `lex` | one token per line: `line:column`, kind, text |
-| `parse` | the AST as a tree, one node per line, children indented under their parent |
+| `parse` | the parse tree, one grammar rule or token per line with children indented under their parent, then the AST in the same layout without punctuation |
 | `sema` | the symbol table: each declaration with its kind, checked type and scope |
 | `ir` | three-address code for each `const`, folded, and each function the program runs: host functions with labels and jumps, constants folded; tensor functions as whole-tensor steps |
 | `ptx` | NVIDIA PTX for the kernels the IR needs (`.version 7.8`, `.target sm_89`) |
